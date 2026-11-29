@@ -1,0 +1,9 @@
+PERBAIKAN ALUR LOGIN DAN AKSES DOKUMEN
+
+- Login akun terdaftar melalui OTP Gmail: masukkan Gmail, minta OTP, verifikasi; akun terdaftar otomatis mendapat sesi dan profil.
+- OTP terverifikasi untuk Gmail yang belum terdaftar tidak membuat sesi login; pengguna diarahkan ke registrasi dengan token verifikasi.
+- Endpoint login email langsung ditolak; autentikasi melalui OTP.
+- Akses dokumen/preview/cetak/ekspor diperiksa melalui sesi akun aktif, tidak bergantung pada kuota penambahan perangkat/kelas/mapel.
+- Access check untuk dokumen mengizinkan pengguna aktif yang sudah terautentikasi; status akun aktif tetap diverifikasi di server.
+
+Catatan: Integrasi perlu diuji pada Cloudflare Pages + D1 live, termasuk konfigurasi email OTP dan binding DB. Ini bukan bukti pengujian deployment live.
