@@ -394,9 +394,17 @@
       }
       #appRoot {
         display: none !important;
+        visibility: hidden !important;
+      }
+      body > #printArea, body > #printArea.is-printing {
+        visibility: visible !important;
+        position: static !important;
+        opacity: 1 !important;
+        z-index: 999999 !important;
       }
       #printArea, #printArea.is-printing {
         display: block !important;
+        visibility: visible !important;
         position: static !important;
         left: auto !important;
         top: auto !important;
@@ -2969,7 +2977,8 @@ async function triggerPrintPages(pagesHtml, paperSizeCss = '') {
   if (imgs.some(img => !img.complete || img.naturalWidth === 0)) {
     console.warn('Sebagian gambar cetak belum berhasil dimuat.');
   }
-  await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 80))));
+  try { if (document.fonts?.ready) await document.fonts.ready; } catch (_) {}
+  await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 350))));
 
   let cleaned = false;
   const cleanup = () => {
@@ -6035,22 +6044,19 @@ async function exportKAUExcel() {
 
   const safePart = value => String(value || '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Data';
   const filename = `KAU_${safePart(m.kelas)}_${safePart(m.mapel)}_${safePart(m.sekolah)}.xlsx`;
-  try {
-    // writeFile adalah jalur utama; jika pemicu unduhan browser gagal, gunakan Blob.
-    XLSX.writeFile(wb, filename, { compression: true });
-  } catch (writeError) {
-    const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
-    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
+  // Jalur Blob/ArrayBuffer lebih konsisten pada browser desktop dan WebView.
+  const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
+  if (!bytes || !bytes.byteLength) throw new Error('Berkas Excel kosong; tidak ada data yang dapat diekspor.');
+  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.position = 'fixed'; link.style.left = '-10000px';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Ekspor Excel KAU gagal:', err);
     alert('Ekspor Excel gagal dibuat. Pastikan data siswa dan analisis sudah tersedia, lalu coba lagi. Detail: ' + (err?.message || err));
