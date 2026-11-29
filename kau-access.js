@@ -357,6 +357,64 @@ function kauUpdateGuestUI() {
   const rl = kauEl('kauReportReadonlyNote'); if (rl) rl.style.display = reg ? 'none' : '';
 }
 
+/* ---------- Hubungi Admin (WhatsApp) ---------- */
+const KAU_WA_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex:none"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.23 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.16.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.16-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07s.89 2.4 1.01 2.56c.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.06-.1-.22-.16-.47-.28z"/></svg>';
+let kauAdminInfoCache = null;
+async function kauLoadAdminInfo() {
+  if (kauAdminInfoCache) return kauAdminInfoCache;
+  let info = null;
+  try { const r = await fetch(KAU_API + '/access/promotion'); if (r.ok) info = await r.json(); } catch {}
+  if (info && info.adminWhatsapp) localStorage.setItem('kau_admin_info', JSON.stringify(info));
+  else { try { info = JSON.parse(localStorage.getItem('kau_admin_info') || 'null') || info || {}; } catch { info = info || {}; } }
+  let wa = String(info.adminWhatsapp || window.KAU_ADMIN_WA || '').replace(/\D/g, '');
+  if (wa.startsWith('0')) wa = '62' + wa.slice(1);
+  if (/^8\d{8,}$/.test(wa)) wa = '62' + wa;
+  kauAdminInfoCache = { wa: wa.length >= 9 ? wa : '', template: info.adminMessageTemplate || 'Permohonan akses KAU' };
+  return kauAdminInfoCache;
+}
+async function kauOpenWhatsApp(message) {
+  const a = await kauLoadAdminInfo();
+  if (!a.wa) { alert('Nomor WhatsApp admin belum diatur. Silakan coba lagi nanti.'); return; }
+  window.open(`https://wa.me/${a.wa}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+}
+function kauLockedFieldDialog(label) {
+  let d = kauEl('kauAdminDialog');
+  if (!d) {
+    d = document.createElement('div'); d.id = 'kauAdminDialog';
+    d.style.cssText = 'position:fixed;inset:0;background:#0008;z-index:99999;display:none;align-items:center;justify-content:center;padding:16px';
+    d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px #0003">' +
+      '<h3 style="margin:0 0 8px">🔒 Perubahan perlu persetujuan admin</h3>' +
+      '<p id="kauAdminMsg" style="margin:0 0 14px;line-height:1.45"></p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button id="kauAdminWa" class="btn" style="display:inline-flex;align-items:center;gap:8px;background:#25D366;color:#fff;border:0;font-weight:700">' + KAU_WA_ICON + ' Hubungi Admin</button>' +
+      '<button id="kauAdminClose" class="btn btn-outline">Tutup</button></div></div>';
+    document.body.appendChild(d);
+    kauEl('kauAdminClose').onclick = () => { d.style.display = 'none'; };
+    d.addEventListener('click', e => { if (e.target === d) d.style.display = 'none'; });
+  }
+  kauEl('kauAdminMsg').textContent = `Data ${label} terkunci pada akun Anda dan tidak dapat diubah sendiri. Untuk mengubahnya, silakan hubungi admin lewat WhatsApp dan sampaikan data yang ingin diperbarui.`;
+  kauEl('kauAdminWa').onclick = async () => {
+    const a = await kauLoadAdminInfo();
+    let p = {}; try { p = JSON.parse(localStorage.getItem(KAU_LS.profile) || '{}'); } catch {}
+    kauOpenWhatsApp(`${a.template}: Mohon bantuan mengubah data ${label}.\nNama: ${p.teacher_name || '-'}\nGmail: ${p.email || '-'}\nSekolah: ${p.school || '-'}\nPerubahan yang diminta: `);
+  };
+  d.style.display = 'flex';
+  kauLoadAdminInfo();   // siapkan nomor lebih awal
+}
+const KAU_LOCKED_LABELS = { inSekolah: 'nama sekolah', inGuru: 'nama guru', inNipGuru: 'NIP guru', inMapel: 'mata pelajaran' };
+function kauGuardLockedFields() {
+  Object.entries(KAU_LOCKED_LABELS).forEach(([id, label]) => {
+    const e = kauEl(id); if (!e) return;
+    const handler = ev => {
+      if (!kauIsRegistered()) return;
+      if (kauEl('kauAdminDialog')?.style.display === 'flex') return;
+      ev.preventDefault?.(); e.blur?.();
+      kauLockedFieldDialog(label);
+    };
+    ['click', 'focus', 'keydown', 'paste'].forEach(t => e.addEventListener(t, handler));
+  });
+}
+
 /* ---------- Kuota kelas/mapel (tidak berubah) ---------- */
 async function kauCheckAccess(kind) {
   const userId = localStorage.getItem(KAU_LS.user);
@@ -370,11 +428,13 @@ function kauQuotaModal(kind, result) {
   const labels = { class: 'kelas', subject: 'mata pelajaran', device: 'perangkat' };
   const name = kauEl('inGuru')?.value || 'Guru', email = kauEl('kauEmail')?.value || 'Gmail belum tercatat', wa = kauEl('kauWhatsapp')?.value || '-';
   const message = `Permohonan tambah akses ${labels[kind] || kind}. Nama: ${name}; Gmail: ${email}; WA: ${wa}.`;
-  const admin = window.KAU_ADMIN_WA || '628xxxxxxxxxx', dialog = kauEl('kauQuotaDialog');
+  const dialog = kauEl('kauQuotaDialog');
   if (!dialog) { alert('Batas akses tercapai. Hubungi admin WhatsApp.'); return; }
   kauEl('kauQuotaTitle').textContent = `Batas ${labels[kind] || kind} tercapai`;
   kauEl('kauQuotaInfo').textContent = `Penggunaan: ${result.used}/${result.limit ?? 'UNLIMITED'}. Mode: ${result.mode || 'Normal'}.`;
-  kauEl('kauQuotaWhatsapp').onclick = () => window.open(`https://wa.me/${admin}?text=${encodeURIComponent(message)}`, '_blank');
+  const wb = kauEl('kauQuotaWhatsapp'); wb.innerHTML = KAU_WA_ICON + ' Hubungi Admin';
+  wb.style.cssText += ';display:inline-flex;align-items:center;gap:8px;background:#25D366;color:#fff;border:0';
+  wb.onclick = () => kauOpenWhatsApp(message);
   dialog.style.display = 'flex';
 }
 async function kauConsumeAccess(kind, resource) {
@@ -400,6 +460,8 @@ async function kauAfterInit() {
 window.addEventListener('DOMContentLoaded', () => {
   kauUpdateGuestUI();
   kauOtpTick();
+  kauGuardLockedFields();
+  const nb = kauEl('kauLockNoteWa'); if (nb) nb.innerHTML = KAU_WA_ICON + ' Hubungi Admin';
   setInterval(kauOtpTick, 1000);
   ['kauEmail', 'kauLoginEmail'].forEach(id => kauEl(id)?.addEventListener('input', kauOtpTick));
   kauEl('kauLoginEmail')?.addEventListener('keydown', e => { if (e.key === 'Enter') kauLogin(); });

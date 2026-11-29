@@ -607,7 +607,7 @@
       <div class="card">
         <h2>1. Data Identitas Ujian (Sheet: data)</h2>
         <div class="kau-section-title">Profil Guru &amp; Sekolah</div>
-        <p class="kau-hint" id="kauProfileLockNote" style="display:none;margin:0 0 6px">🔒 Sekolah, nama guru, NIP guru, dan mata pelajaran terikat pada akun dan hanya dapat diubah dengan persetujuan admin. Nama &amp; NIP Kepala Sekolah tetap bisa Anda edit (tersimpan otomatis ke akun).</p>
+        <p class="kau-hint" id="kauProfileLockNote" style="display:none;margin:0 0 6px">🔒 Sekolah, nama guru, NIP guru, dan mata pelajaran terikat pada akun dan hanya dapat diubah dengan persetujuan admin. Nama &amp; NIP Kepala Sekolah tetap bisa Anda edit (tersimpan otomatis ke akun). <button type="button" id="kauLockNoteWa" class="btn btn-sm" style="display:inline-flex;align-items:center;gap:6px;background:#25D366;color:#fff;border:0;margin-left:4px" onclick="kauLockedFieldDialog('data profil')"></button></p>
         <div class="grid-2">
           <div><label>Nama Sekolah *</label><input id="inSekolah" placeholder="Contoh: SDN 1 Nagreg" oninput="saveState()" onchange="saveState()" /></div>
           <div><label>Mata Pelajaran *</label><input id="inMapel" value="PAI" placeholder="Contoh: PAI" oninput="saveState()" onchange="onIdentityClassOrSubjectEdited()" /></div>
@@ -6168,7 +6168,7 @@ window.addEventListener('offline', () => {
 window.addEventListener('DOMContentLoaded', initApp);
 </script>
 
-<script src="kau-access.js?v=5"></script>
+<script src="kau-access.js?v=6"></script>
 <div id="kauQuotaDialog" style="display:none;position:fixed;inset:0;background:#0008;z-index:99999;align-items:center;justify-content:center;padding:16px"><div style="background:white;border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px #0003"><h3 id="kauQuotaTitle">Batas akses tercapai</h3><p id="kauQuotaInfo"></p><p>Untuk mengajukan penambahan akses, hubungi admin.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" id="kauQuotaWhatsapp">Hubungi Admin via WhatsApp untuk Tambah Akses</button><button class="btn btn-outline" onclick="document.getElementById('kauQuotaDialog').style.display='none'">Tutup</button></div></div></div>
 </body>
 </html>

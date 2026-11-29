@@ -27,3 +27,10 @@ PWA
 - Isi bawaan contoh (SDN Nagreg, Apipudin, dst.) dikosongkan agar tidak ikut terdaftar.
 - Tanggal Tes & Tanggal Periksa memakai input tanggal (date picker); laporan/LJK tetap tampil "5 Maret 2026".
 - File baru/berubah putaran ini: index.html, kau-access.js, admin.html, functions/api/profile/update.js
+
+==== PEMBARUAN 3: Hubungi Admin via WhatsApp ====
+- Pengguna terdaftar yang mengklik/fokus/mengetik di kolom terkunci (Sekolah, Nama Guru, NIP Guru, Mapel) otomatis diarahkan ke dialog "Perubahan perlu persetujuan admin" dengan tombol hijau "Hubungi Admin" berikon WhatsApp. Tombol yang sama juga ada di catatan kunci pada bagian Profil.
+- Pesan WhatsApp terisi otomatis (nama, Gmail, sekolah, data yang ingin diubah).
+- Nomor admin diambil dari pengaturan admin ("admin_whatsapp" di admin.html) lewat /api/access/promotion (kini mengembalikan adminWhatsapp & adminMessageTemplate). Format 08xxx otomatis diubah ke 62xxx. Sebelumnya nomor ini tidak pernah dipakai (default 628xxxxxxxxxx).
+- Dialog batas kuota kelas/mapel/perangkat memakai nomor & ikon yang sama.
+- File berubah: index.html, kau-access.js, functions/api/access/promotion.js
