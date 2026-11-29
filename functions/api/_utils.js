@@ -13,3 +13,16 @@ export async function userAuth(request,env){const token=request.headers.get('aut
 export async function promo(env){return await settings(env,'promotion_mode')==='true'}
 export async function deviceBlocked(env,hash){return await env.DB.prepare('SELECT blocked_until FROM device_blocks WHERE fingerprint_hash=? AND blocked_until>?').bind(hash,Date.now()).first()}
 export async function globalSettings(env){const rows=await env.DB.prepare('SELECT key,value FROM app_settings').all();return Object.fromEntries(rows.results.map(r=>[r.key,r.value]))}
+
+/* ---- Helper bersama login / OTP / profil ---- */
+export function profileOf(u){return {teacher_name:u.teacher_name,school:u.school,nip:u.nip,email:u.email,whatsapp:u.whatsapp,teacher_type:u.teacher_type,teacher_role:u.teacher_role,subject:u.subject,class_name:u.class_name,headmaster_name:u.headmaster_name,headmaster_nip:u.headmaster_nip,level:u.level}}
+// Status perangkat terhadap akun: KNOWN (sudah terikat ke akun ini), OTHER (terikat ke akun lain), NEW (belum dikenal)
+export async function deviceStatus(env,userId,fingerprint){
+  const fp=clean(fingerprint,240);if(!fp)return {state:'NEW',hash:null};
+  const hash=await sha(fp);
+  const mine=await env.DB.prepare('SELECT id,status FROM user_devices WHERE user_id=? AND fingerprint_hash=?').bind(userId,hash).first();
+  if(mine&&mine.status==='ACTIVE')return {state:'KNOWN',hash,deviceId:mine.id};
+  const other=await env.DB.prepare('SELECT user_id FROM user_devices WHERE fingerprint_hash=? AND user_id<>? AND status=\'ACTIVE\'').bind(hash,userId).first();
+  if(other)return {state:'OTHER',hash};
+  return {state:'NEW',hash};
+}

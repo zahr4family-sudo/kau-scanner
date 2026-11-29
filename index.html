@@ -485,6 +485,23 @@
     }
   </style>
   <style id="dynamicPrintPageStyle"></style>
+  <style id="kauAccessStyles">
+    .kau-seg{display:flex;gap:6px;margin:10px 0}
+    .kau-seg button{flex:1;padding:9px 10px;border:1.5px solid #a7f3d0;background:#fff;border-radius:10px;font-weight:700;cursor:pointer;color:#065f46}
+    .kau-seg button.active{background:#059669;color:#fff;border-color:#059669}
+    .kau-tutorial{background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.85rem;color:#78350f}
+    .kau-tutorial summary{cursor:pointer;font-weight:800}
+    .kau-tutorial ol{margin:6px 0 0 18px;padding:0}.kau-tutorial li{margin:3px 0}
+    .kau-step{font-weight:800;color:#065f46;margin:12px 0 4px}
+    .kau-hint{font-size:.76rem;color:#64748b;margin-top:2px}
+    .kau-otp-note{font-size:.8rem;margin-top:6px;min-height:1em}
+    .kau-locked{opacity:.65}
+    .kau-locked::after{content:" 🔒"}
+    body.kau-registered .kau-guest-only{display:none}
+    input.kau-locked-field{background:#f1f5f9;color:#334155;cursor:not-allowed}
+    .kau-section-title{font-weight:800;color:#065f46;margin:4px 0 6px;font-size:.95rem}
+    .kau-regblock{margin-top:14px;padding:12px;border:2px dashed #34d399;border-radius:12px;background:#f0fdf4}
+  </style>
 </head>
 <body>
 
@@ -496,7 +513,7 @@
     </div>
     <div class="hdr-actions">
       <span id="saveStatusBadge" class="save-pill">💾 Tersimpan</span>
-      <button class="btn-export-top" onclick="exportKAUExcel()">📥 Excel (.xlsx)</button>
+      <button class="btn-export-top" data-reg-only onclick="exportKAUExcel()">📥 Excel (.xlsx)</button>
     </div>
   </header>
 
@@ -524,16 +541,41 @@
     <!-- ==================== TAB 1: IDENTITAS & SISWA ==================== -->
     <section id="tab-data" class="tab-page active">
       <div class="card" id="kauAuthCard" style="border:2px solid #a7f3d0;background:#f0fdf4;">
-        <h2>🔐 Registrasi & Verifikasi Akun KAU</h2><p>Login akun terdaftar: masukkan Gmail, kirim OTP, lalu verifikasi untuk masuk dan memulihkan profil otomatis. Gmail belum terdaftar akan diarahkan ke formulir registrasi.</p>
-        <div class="grid-2">
-          <div><label>Jenjang Sekolah *</label><select id="kauLevel"><option value="SD">SD (Kelas I–VI)</option><option value="SMP">SLTP (Kelas VII–IX)</option><option value="SMA">SLTA (Kelas X–XII)</option></select></div>
-          <div><label>Nama Guru *</label><input id="kauTeacherName" placeholder="Nama lengkap guru"></div><div><label>NIP Guru</label><input id="kauTeacherNip" placeholder="NIP guru"></div><div><label>Nama Sekolah *</label><input id="kauSchool" placeholder="Nama sekolah"></div><div><label>Gmail aktif *</label><input id="kauEmail" type="email" placeholder="nama@gmail.com"></div><div><label>WhatsApp aktif *</label><input id="kauWhatsapp" placeholder="628xxxxxxxxxx"></div><div><label>Nama Kepala Sekolah *</label><input id="kauKepsek" placeholder="Nama kepala sekolah"></div><div><label>NIP Kepala Sekolah *</label><input id="kauNipKepsek" placeholder="NIP kepala sekolah"></div><div style="grid-column:1/-1"><button class="btn btn-outline btn-sm" onclick="kauSaveHeadmasterNip()">Simpan Perubahan NIP Kepala Sekolah</button></div><div><label>Jenis Guru *</label><select id="kauTeacherRole" onchange="kauToggleProfileFields()"><option value="MAPEL">Guru Mata Pelajaran</option><option value="KELAS">Guru Kelas / Wali Kelas</option></select></div><div id="kauSubjectWrap"><label>Mapel yang diampu *</label><input id="kauSubject" placeholder="Contoh: PAI"></div><div id="kauClassWrap" style="display:none"><label>Kelas yang diampu *</label><input id="kauClassName" placeholder="Contoh: IV-A"></div>
-          <div style="grid-column:1/-1;background:#ecfdf5;padding:10px;border-radius:8px"><b>Identitas sekolah dan guru diambil dari profil registrasi.</b><br><small>Nama guru, NIP, sekolah, kepala sekolah, dan NIP kepala sekolah tidak perlu diisi ulang di Data Identitas Ujian.</small></div>
-          <div><label>OTP 6 digit</label><input id="kauOtp" inputmode="numeric" maxlength="6" placeholder="Kode dari Gmail"></div>
-        </div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-outline" id="kauOtpSendBtn" onclick="kauRequestOtp()">Kirim OTP Gmail</button><button class="btn btn-outline" onclick="kauVerifyOtp()">Verifikasi OTP / Login</button><button class="btn btn-primary" onclick="kauRegister()">Daftar Akun Pertama</button><button class="btn btn-outline" onclick="kauLogin()">Login menggunakan OTP</button></div><p id="kauAuthStatus" role="status" style="margin-top:8px"></p>
+        <h2>🔐 Akun KAU</h2>
+
+        <!-- Sudah login -->
+        <div id="kauAccountBox" style="display:none">
+          <p style="margin:0"><b>✅ Masuk sebagai <span id="kauAccountName"></span></b><br><small id="kauAccountMeta"></small></p>
+          <p class="kau-hint">Sekolah, nama guru, NIP, dan mata pelajaran terkunci pada akun (perubahan lewat admin). Nama &amp; NIP Kepala Sekolah masih bisa Anda ubah di bagian 1.</p>
+          <div style="margin-top:10px"><button class="btn btn-outline btn-sm" onclick="kauLogout()">Keluar</button></div>
+        </div>
+
+        <!-- Tamu / belum login -->
+        <div id="kauGuestNotice" style="background:#ecfdf5;padding:8px 10px;border-radius:8px;font-size:.84rem">
+          <b>Mode Tamu:</b> bisa olah data, cetak LJK, scan LJK, dan melihat Hasil &amp; Analisis. <b>Ekspor Excel dan cetak laporan</b> hanya untuk akun terdaftar.
+        </div>
+        <div id="kauAuthForms">
+          <div id="kauLoginPanel" style="margin-top:10px">
+            <label>Sudah terdaftar? Masuk dengan Gmail</label>
+            <input id="kauLoginEmail" type="email" inputmode="email" autocomplete="email" placeholder="nama@gmail.com">
+            <p class="kau-hint">Cukup Gmail. Di perangkat yang sudah pernah dipakai Anda langsung masuk dan data profil terisi otomatis. Di perangkat baru, kode OTP dikirim ke Gmail satu kali saja.</p>
+            <div style="margin-top:10px"><button class="btn btn-primary" id="kauLoginBtn" onclick="kauLogin()">Masuk</button></div>
+            <div id="kauLoginOtpBox" style="display:none;margin-top:12px;padding-top:10px;border-top:1px dashed #86efac">
+              <label>Kode OTP 6 digit (perangkat baru)</label>
+              <input id="kauLoginOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Kode dari Gmail">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button class="btn btn-primary" onclick="kauVerifyOtp('login')">Verifikasi &amp; Masuk</button>
+                <button class="btn btn-outline" id="kauLoginOtpBtn" onclick="kauRequestOtp('login')">Kirim OTP ke Gmail</button>
+              </div>
+              <div id="kauLoginOtpNote" class="kau-otp-note"></div>
+            </div>
+            <p class="kau-hint" style="margin-top:12px"><b>Belum punya akun?</b> Isi <b>Profil Guru &amp; Sekolah</b> pada bagian 1 di bawah, lalu daftar di kotak hijau di bagian paling bawah profil. <a href="#" onclick="kauOpenAuthCard('register');return false">Ke formulir pendaftaran ↓</a></p>
+          </div>
+        </div>
+        <p id="kauAuthStatus" role="status" style="margin-top:8px"></p>
       </div>
 
-      <div class="card" style="border-color:#93c5fd; background:linear-gradient(to bottom, #eff6ff, #ffffff);">
+      <div class="card" id="kauMultiClassCard" style="border-color:#93c5fd; background:linear-gradient(to bottom, #eff6ff, #ffffff);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; border-bottom:1px solid #bfdbfe; padding-bottom:6px; margin-bottom:10px;">
           <h2 style="border:none; margin:0; padding:0;">0. Manajemen Multi-Kelas & Multi-Pelajaran (<span id="lblTotalSessions">1</span> Sesi Tersimpan)</h2>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -564,15 +606,53 @@
 
       <div class="card">
         <h2>1. Data Identitas Ujian (Sheet: data)</h2>
+        <div class="kau-section-title">Profil Guru &amp; Sekolah</div>
+        <p class="kau-hint" id="kauProfileLockNote" style="display:none;margin:0 0 6px">🔒 Sekolah, nama guru, NIP guru, dan mata pelajaran terikat pada akun dan hanya dapat diubah dengan persetujuan admin. Nama &amp; NIP Kepala Sekolah tetap bisa Anda edit (tersimpan otomatis ke akun).</p>
         <div class="grid-2">
-          <input type="hidden" id="inSekolah" value="SDN Nagreg" />
-          <div>
-            <label>Mata Pelajaran</label>
-            <input id="inMapel" value="PAI" readonly aria-readonly="true" oninput="saveState()" onchange="onIdentityClassOrSubjectEdited()" />
-            
+          <div><label>Nama Sekolah *</label><input id="inSekolah" placeholder="Contoh: SDN 1 Nagreg" oninput="saveState()" onchange="saveState()" /></div>
+          <div><label>Mata Pelajaran *</label><input id="inMapel" value="PAI" placeholder="Contoh: PAI" oninput="saveState()" onchange="onIdentityClassOrSubjectEdited()" /></div>
+          <div><label>Nama Guru *</label><input id="inGuru" placeholder="Nama lengkap + gelar" oninput="saveState()" onchange="saveState()" /></div>
+          <div><label>NIP Guru</label><input id="inNipGuru" placeholder="Kosongkan bila tidak ada" oninput="saveState()" onchange="saveState()" /></div>
+          <div><label>Nama Kepala Sekolah *</label><input id="inKepsek" placeholder="Nama kepala sekolah" oninput="saveState()" onchange="saveState();kauSaveHeadmaster()" /></div>
+          <div><label>NIP Kepala Sekolah *</label><input id="inNipKepsek" placeholder="NIP kepala sekolah" oninput="saveState()" onchange="saveState();kauSaveHeadmaster()" /></div>
+        </div>
+        <p id="kauProfileMsg" class="kau-hint" style="min-height:1em"></p>
+
+        <!-- ===== FORM PENDAFTARAN (hanya tampil untuk tamu) ===== -->
+        <div id="kauRegisterBlock" class="kau-guest-only kau-regblock">
+          <!-- PANDUAN PENDAFTARAN PERTAMA (tutorial singkat):
+               1) Lengkapi Profil Guru & Sekolah di atas (kolom bertanda *), jenjang, jenis guru, dan WhatsApp;
+               2) paling akhir isi Gmail lalu "Kirim OTP"; 3) masukkan 6 digit OTP (berlaku 5 menit) lalu "Verifikasi & Daftar";
+               4) data sekolah/guru/NIP/mapel terkunci ke akun; 5) selanjutnya cukup login dengan Gmail. -->
+          <b>📝 Daftar Akun</b>
+          <details class="kau-tutorial" open>
+            <summary>📖 Panduan pendaftaran pertama (baca singkat)</summary>
+            <ol>
+              <li>Lengkapi <b>Profil Guru &amp; Sekolah</b> di atas (semua kolom bertanda *), lalu isi jenjang, jenis guru, dan WhatsApp di bawah ini.</li>
+              <li><b>Paling akhir</b>, isi Gmail aktif lalu tekan <b>Kirim OTP</b>. Kode 6 digit dikirim ke Gmail (cek folder <i>Spam</i> bila belum ada).</li>
+              <li>Kode <b>berlaku 5 menit</b>. Selama hitung mundur berjalan tombol kirim terkunci; kirim ulang aktif setelah waktu habis.</li>
+              <li>Masukkan kode lalu tekan <b>Verifikasi &amp; Daftar</b>. Akun langsung aktif.</li>
+              <li>Data sekolah, nama guru, NIP, dan mapel <b>terkunci</b> pada akun (ubah lewat admin); nama &amp; NIP kepala sekolah tetap bisa diedit.</li>
+              <li>Berikutnya cukup <b>Masuk dengan Gmail</b> — data terisi otomatis, juga di perangkat baru (OTP hanya diminta sekali per perangkat).</li>
+            </ol>
+          </details>
+          <div class="grid-2">
+            <div><label>Jenjang Sekolah *</label><select id="kauLevel"><option value="SD">SD (Kelas I–VI)</option><option value="SMP">SLTP (Kelas VII–IX)</option><option value="SMA">SLTA (Kelas X–XII)</option></select></div>
+            <div><label>Jenis Guru *</label><select id="kauTeacherRole" onchange="kauToggleProfileFields()"><option value="MAPEL">Guru Mata Pelajaran</option><option value="KELAS">Guru Kelas / Wali Kelas</option></select></div>
+            <div id="kauClassWrap" style="display:none"><label>Kelas yang diampu *</label><input id="kauClassName" placeholder="Contoh: IV-A"></div>
+            <div><label>WhatsApp aktif *</label><input id="kauWhatsapp" inputmode="tel" placeholder="628xxxxxxxxxx"><div class="kau-hint">Angka saja, diawali 62.</div></div>
           </div>
-          <input type="hidden" id="inKepsek" value="Aep Sudrajat, S.Pd" /><input type="hidden" id="inNipKepsek" value="19000000 000000 0 000" />
-          <input type="hidden" id="inGuru" value="Apipudin, S.Pd.I" /><input type="hidden" id="inNipGuru" value="19000000 000000 0 021" />
+          <div class="kau-step">Terakhir — Gmail &amp; verifikasi OTP</div>
+          <label>Gmail aktif *</label><input id="kauEmail" type="email" inputmode="email" autocomplete="email" placeholder="nama@gmail.com">
+          <div style="margin-top:8px"><button class="btn btn-outline" id="kauOtpSendBtn" onclick="kauRequestOtp('register')">Kirim OTP ke Gmail</button></div>
+          <div id="kauOtpNote" class="kau-otp-note"></div>
+          <label style="margin-top:8px">Kode OTP 6 digit</label><input id="kauOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Kode dari Gmail">
+          <div style="margin-top:8px"><button class="btn btn-primary" id="kauRegisterBtn" onclick="kauVerifyOtp('register')">Verifikasi &amp; Daftar</button></div>
+          <p id="kauRegStatus" role="status" class="kau-otp-note"></p>
+        </div>
+
+        <div class="kau-section-title" style="margin-top:16px">Data Ujian</div>
+        <div class="grid-2">
           <div><label>Jenis Tes</label><input id="inJenisTes" value="PENILAIAN SUMATIF AKHIR SEMESTER" oninput="saveState()" onchange="saveState()" /></div>
           <div><label>Materi Pokok</label><input id="inMateri" value="BAB I - BAB V" oninput="saveState()" onchange="saveState()" /></div>
           <div>
@@ -581,8 +661,8 @@
             <datalist id="listMasterKelas"></datalist>
           </div>
           <div><label>Tahun Pelajaran</label><input id="inTapel" value="2025 - 2026" oninput="saveState()" onchange="saveState()" /></div>
-          <div><label>Tanggal Tes</label><input id="inTglTes" value="29 September 2025" oninput="saveState()" onchange="saveState()" /></div>
-          <div><label>Tanggal Periksa</label><input id="inTglPeriksa" value="30 September 2025" oninput="saveState()" onchange="saveState()" /></div>
+          <div><label>Tanggal Tes</label><input type="date" id="inTglTes" value="2025-09-29" onchange="saveState()" /></div>
+          <div><label>Tanggal Periksa</label><input type="date" id="inTglPeriksa" value="2025-09-30" onchange="saveState()" /></div>
           <div><label>Nilai KKTP / KKM</label><input type="number" id="inKktp" value="70" oninput="saveState()" onchange="saveState()" /></div>
           <div><label>Tempat TTD</label><input id="inTempat" value="Bandung" oninput="saveState()" onchange="saveState()" /></div>
         </div>
@@ -920,11 +1000,12 @@
       </div>
 
       <div class="toolbar">
-        <button class="btn btn-success btn-sm" onclick="exportKAUExcel()">📥 Ekspor Semua ke Excel (.xlsx)</button>
-        <button class="btn btn-primary btn-sm" onclick="printCurrentReport()">🖨️ Cetak Laporan Ini</button>
-        <button class="btn btn-outline btn-sm" onclick="printAllReports()">📑 Cetak Paket Semua Laporan</button>
+        <button class="btn btn-success btn-sm" data-reg-only onclick="exportKAUExcel()">📥 Ekspor Semua ke Excel (.xlsx)</button>
+        <button class="btn btn-primary btn-sm" data-reg-only onclick="printCurrentReport()">🖨️ Cetak Laporan Ini</button>
+        <button class="btn btn-outline btn-sm" data-reg-only onclick="printAllReports()">📑 Cetak Paket Semua Laporan</button>
       </div>
 
+      <div id="kauReportReadonlyNote" style="display:none;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:.82rem;color:#78350f">👀 Mode tamu: laporan hanya dapat dilihat. Masuk dengan Gmail untuk ekspor Excel dan cetak laporan.</div>
       <div id="reportContainer" class="card"></div>
     </section>
 
@@ -991,13 +1072,28 @@ function getIdFieldLabel() {
   return state.config.idFieldType === 'nisn' ? 'NISN' : 'NOMOR PESERTA';
 }
 
+// ==================== FORMAT TANGGAL (input date <-> teks Indonesia) ====================
+const ID_MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+function isoToIdDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? `${+m[3]} ${ID_MONTHS[+m[2] - 1]} ${m[1]}` : (iso || '');
+}
+function idDateToIso(txt) {
+  const t = String(txt || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const m = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(t);
+  if (!m) return '';
+  const i = ID_MONTHS.findIndex(x => x.toLowerCase() === m[2].toLowerCase());
+  return i < 0 ? '' : `${m[3]}-${String(i + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+}
+
 // ==================== PENGATURAN AWAL (DEFAULT FACTORY STATE) ====================
 function getDefaultSession(id = 'ses_default_1') {
   return {
     id,
     meta: {
-      sekolah: 'SDN Nagreg', kepsek: 'Aep Sudrajat, S.Pd', nipKepsek: '19000000 000000 0 000',
-      guru: 'Apipudin, S.Pd.I', nipGuru: '19000000 000000 0 021', mapel: 'PAI',
+      sekolah: '', kepsek: '', nipKepsek: '',
+      guru: '', nipGuru: '', mapel: 'PAI',
       jenisTes: 'PENILAIAN SUMATIF AKHIR SEMESTER', materi: 'BAB I - BAB V',
       kelas: 'I (Satu)/ Ganjil', tapel: '2025 - 2026', tglTes: '29 September 2025',
       tglPeriksa: '30 September 2025', kktp: 70, tempat: 'Bandung',
@@ -1114,7 +1210,7 @@ function persistNow() {
   // Require OTP-verified account session before persisting workspace data.
   if (!localStorage.getItem('kau_access_user_id') || !localStorage.getItem('kau_access_session')) {
     const badge = document.getElementById('saveStatusBadge');
-    if (badge) badge.textContent = '🔒 Verifikasi OTP Gmail diperlukan untuk menyimpan';
+    if (badge) badge.textContent = '👤 Mode tamu: data tidak tersimpan permanen (masuk untuk menyimpan)';
     return;
   }
   try {
@@ -1608,6 +1704,7 @@ async function initApp() {
   drawScannerIdleCanvas();
   setupManualCornerCanvasInteraction();
   renderReport();
+  try { if (typeof kauAfterInit === 'function') kauAfterInit(); } catch (e) { console.warn(e); }
 
   window.addEventListener('beforeunload', persistNow);
   document.addEventListener('visibilitychange', () => {
@@ -1672,8 +1769,8 @@ function syncInputsFromState() {
   document.getElementById('inMateri').value = m.materi;
   document.getElementById('inKelas').value = m.kelas;
   document.getElementById('inTapel').value = m.tapel;
-  document.getElementById('inTglTes').value = m.tglTes;
-  document.getElementById('inTglPeriksa').value = m.tglPeriksa;
+  document.getElementById('inTglTes').value = idDateToIso(m.tglTes);
+  document.getElementById('inTglPeriksa').value = idDateToIso(m.tglPeriksa);
   document.getElementById('inKktp').value = m.kktp;
   document.getElementById('inTempat').value = m.tempat;
 
@@ -1724,8 +1821,8 @@ function saveState(skipTableRerender = false) {
     materi: document.getElementById('inMateri').value,
     kelas: document.getElementById('inKelas').value,
     tapel: document.getElementById('inTapel').value,
-    tglTes: document.getElementById('inTglTes').value,
-    tglPeriksa: document.getElementById('inTglPeriksa').value,
+    tglTes: isoToIdDate(document.getElementById('inTglTes').value),
+    tglPeriksa: isoToIdDate(document.getElementById('inTglPeriksa').value),
     kktp: parseFloat(document.getElementById('inKktp').value) || 70,
     tempat: document.getElementById('inTempat').value,
     ttdKepsek: state.meta.ttdKepsek || '',
@@ -3005,7 +3102,6 @@ async function triggerPrintPages(pagesHtml, paperSizeCss = '') {
 }
 
 async function printLJK() {
-  if(!(await kauRequireLoginForDocument()))return;
   renderLJKPreview();
   const useF4 = shouldUseF4TwoUp();
   const dataUrl1 = document.getElementById('ljkGeneratorCanvas').toDataURL('image/png');
@@ -3018,7 +3114,6 @@ async function printLJK() {
 }
 
 async function printAllStudentsLJK() {
-  if(!(await kauRequireLoginForDocument()))return;
   if (!state.students.length) return alert('Belum ada data siswa.');
   const useF4 = shouldUseF4TwoUp();
   const totalPages = useF4 ? Math.ceil(state.students.length / 2) : state.students.length;
@@ -3051,7 +3146,6 @@ async function printAllStudentsLJK() {
 }
 
 async function downloadLJKImage() {
-  if(!(await kauRequireLoginForDocument()))return;
   renderLJKPreview();
   const useF4 = shouldUseF4TwoUp();
   const suffix = useF4 ? '_F4_2LJK_HD' : '_A4_HD';
@@ -5897,13 +5991,11 @@ function buildReportHTML(repId) {
 
 async function renderReport() {
   const container = document.getElementById('reportContainer');
-  const access=await kauCheckAccess('device');
-  if(!access.allowed){container.innerHTML='<div style="padding:18px;text-align:center;color:#b91c1c">Preview Data & Analisis hanya tersedia bagi pengguna yang sudah registrasi/login akun aktif.</div>';return;}
   container.innerHTML = buildReportHTML(currentReportTab);
 }
 
 async function printCurrentReport() {
-  if(!(await kauRequireLoginForDocument()))return;
+  if(!(await kauRequireRegistered('cetak laporan')))return;
   try {
     if (!Array.isArray(state.students) || state.students.length === 0) {
       alert('Belum ada data siswa. Impor atau tambahkan data siswa terlebih dahulu sebelum mencetak laporan.');
@@ -5919,7 +6011,7 @@ async function printCurrentReport() {
 }
 
 async function printAllReports() {
-  if(!(await kauRequireLoginForDocument()))return;
+  if(!(await kauRequireRegistered('cetak laporan')))return;
   try {
     if (!Array.isArray(state.students) || state.students.length === 0) {
       alert('Belum ada data siswa. Impor atau tambahkan data siswa terlebih dahulu sebelum mencetak semua laporan.');
@@ -5960,7 +6052,7 @@ async function printAllReports() {
 
 // ==================== EKSPOR EXCEL (.XLSX) LENGKAP ====================
 async function exportKAUExcel() {
-  if(!(await kauRequireLoginForDocument()))return;
+  if(!(await kauRequireRegistered('ekspor Excel')))return;
   if (typeof XLSX === 'undefined') {
     return alert('Modul Excel belum tersedia. Hubungkan perangkat ke internet, muat ulang aplikasi, lalu coba ekspor kembali.');
   }
@@ -6076,7 +6168,7 @@ window.addEventListener('offline', () => {
 window.addEventListener('DOMContentLoaded', initApp);
 </script>
 
-<script src="kau-access.js"></script>
+<script src="kau-access.js?v=5"></script>
 <div id="kauQuotaDialog" style="display:none;position:fixed;inset:0;background:#0008;z-index:99999;align-items:center;justify-content:center;padding:16px"><div style="background:white;border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px #0003"><h3 id="kauQuotaTitle">Batas akses tercapai</h3><p id="kauQuotaInfo"></p><p>Untuk mengajukan penambahan akses, hubungi admin.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" id="kauQuotaWhatsapp">Hubungi Admin via WhatsApp untuk Tambah Akses</button><button class="btn btn-outline" onclick="document.getElementById('kauQuotaDialog').style.display='none'">Tutup</button></div></div></div>
 </body>
 </html>

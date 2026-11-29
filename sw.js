@@ -1,11 +1,12 @@
 /* KAU PWA Service Worker — path-safe untuk GitHub Pages dan Cloudflare Pages. */
-const VERSION = 'kau-pwa-v3.1.0';
+const VERSION = 'kau-pwa-v3.2.0';
 const BASE_URL = new URL('./', self.registration.scope);
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const APP_SHELL = [
   new URL('./', BASE_URL).href,
   new URL('./index.html', BASE_URL).href,
+  new URL('./kau-access.js', BASE_URL).href,
   new URL('./manifest.json', BASE_URL).href,
   new URL('./icons/icon-192.png', BASE_URL).href,
   new URL('./icons/icon-512.png', BASE_URL).href,
@@ -69,6 +70,8 @@ self.addEventListener('fetch', event => {
   }
 
   if (url.origin !== self.location.origin) return;
+  // API selalu langsung ke jaringan (jangan pernah dari cache), agar status akun/login tidak basi.
+  if (url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
@@ -82,6 +85,11 @@ self.addEventListener('fetch', event => {
         return (await caches.match(new URL('./index.html', BASE_URL).href)) || (await caches.match(new URL('./', BASE_URL).href)) || Response.error();
       }
     })());
+    return;
+  }
+  // Skrip & halaman aplikasi: ambil versi terbaru dulu (cache hanya untuk offline) supaya perbaikan langsung terpakai.
+  if (/\.(js|html)$/.test(url.pathname)) {
+    event.respondWith(networkFirst(request).catch(async () => (await caches.match(request)) || (await caches.match(new URL('./index.html', BASE_URL).href)) || Response.error()));
     return;
   }
   event.respondWith(cacheFirst(request).catch(async () => (await caches.match(new URL('./index.html', BASE_URL).href)) || Response.error()));
