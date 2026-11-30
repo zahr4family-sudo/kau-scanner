@@ -3,7 +3,12 @@ export const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('
 export const rand=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(v=>v.toString(16).padStart(2,'0')).join('')};
 export const clean=(v,n=180)=>String(v??'').trim().slice(0,n);
 export async function settings(env,key,def='false'){const r=await env.DB.prepare('SELECT value FROM app_settings WHERE key=?').bind(key).first();return r?.value??def}
-export function quotas(u){if(u.vip)return {classes:null,subjects:null,devices:null};return {classes:u.class_quota??(u.teacher_type==='NON_PAI'?1:u.level==='SD'?6:3),subjects:u.subject_quota??(u.teacher_type==='NON_PAI'?1:0),devices:u.device_quota??2}}
+export const GRADES_BY_LEVEL={SD:['I','II','III','IV','V','VI'],SMP:['VII','VIII','IX'],SMA:['X','XI','XII'],LANJUTAN:['VII','VIII','IX','X','XI','XII']};
+export const ALL_GRADES=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+// Hak akses gratis: PAI = semua kelas pada jenjangnya (ganjil & genap) + 1 mapel (PAI); selain PAI = 1 kelas + 1 mapel.
+// Tambahan hanya lewat admin (class_quota / subject_quota / VIP). Kuota kelas dihitung per TINGKAT (semester tidak dihitung), mapel per nama.
+export function baseClassCount(u){return u.teacher_type==='PAI'?(GRADES_BY_LEVEL[u.level]||GRADES_BY_LEVEL.SMP).length:1}
+export function quotas(u){if(u.vip)return {classes:null,subjects:null,devices:null};return {classes:u.class_quota??baseClassCount(u),subjects:u.subject_quota??1,devices:u.device_quota??2}}
 export async function adminAuth(request,env){const token=request.headers.get('authorization')?.replace(/^Bearer\s+/i,'');if(!token||!env.ADMIN_SESSION_SECRET)return false;const [payload,sig]=token.split('.');if(!payload||!sig)return false;const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.ADMIN_SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['verify']);try{const bytes=Uint8Array.from(atob(sig.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));return await crypto.subtle.verify('HMAC',key,bytes,new TextEncoder().encode(payload))&&JSON.parse(atob(payload)).exp>Date.now()}catch{return false}}
 export async function signAdmin(env){const payload=btoa(JSON.stringify({exp:Date.now()+8*60*60*1000})).replace(/=+$/,'');const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.ADMIN_SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(payload));const s=btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');return payload+'.'+s}
 

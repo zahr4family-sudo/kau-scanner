@@ -1,36 +1,13 @@
-PERUBAHAN (salin menimpa file dengan path yang sama; profile/me.js adalah file BARU)
+KAU Scanner — daftar perubahan (hanya file yang berubah; salin menimpa path yang sama)
 
-Akses
-- Tamu: olah data, cetak LJK, scan, input jawaban, LIHAT Hasil & Analisis. Ekspor Excel & cetak laporan terkunci (tombol bertanda gembok + dialog ajakan masuk).
-- Terdaftar: cetak LJK dan cetak laporan/ekspor berfungsi. Cetak LJK tidak lagi memanggil server. Cek akun untuk laporan hanya menolak bila sesi 401 / akun diblokir 403; gangguan jaringan tidak menghalangi.
-- Penyebab sebelumnya: cek akses ke server gagal -> dianggap tidak boleh; Hasil & Analisis memakai cek "device" yang gagal saat kuota perangkat penuh.
+HAK AKSES KELAS / MAPEL (server menegakkan, UI menyesuaikan)
+- Guru PAI: gratis SEMUA kelas pada jenjangnya (Ganjil & Genap), mapel PAI saja. Kelas di luar jenjang / mapel lain = izin admin.
+- Guru non-PAI: gratis 1 kelas (Ganjil & Genap) + 1 mapel. Tambahan = izin admin.
+- Kuota kelas dihitung per tingkat (Ganjil/Genap tidak dihitung). Kuota tambahan diatur admin (admin.html).
+- Daftar "+ Sesi Baru", "Tambah Kelas", "Tambah Mapel", dan pilihan kelas cepat hanya menampilkan pilihan yang sesuai hak akses; tombol "Hubungi Admin" (WhatsApp) tersedia.
+- Tombol Duplikat/Salin: tujuan hanya yang sesuai hak akses; bila tidak ada tujuan yang sah, muncul pesan + Hubungi Admin dan tidak ada yang disalin.
+- Perbaikan: guru non-PAI tanpa mapel di profil (mis. wali kelas) boleh mengetik SATU mapel gratis (sebelumnya tidak bisa membuat sesi).
+- "Kosongkan Data Ulangan/Tes & Siswa": menghapus jawaban, nilai, remedial BESERTA data siswa pada sesi aktif; kelas, mapel, identitas akun tetap.
+- "Reset / Kembali ke Pengaturan Awal": data terkunci akun (sekolah, nama & NIP guru, mapel, Kepala Sekolah, daftar kelas/mapel sesi) TIDAK berubah.
 
-Login
-- Masuk cukup dengan Gmail. Perangkat yang sudah terikat langsung masuk; perangkat baru diminta OTP satu kali (otomatis terkirim), lalu perangkat terikat.
-- Profil terisi otomatis saat aplikasi dibuka (endpoint baru /api/profile/me) + cache offline.
-- Tombol Keluar; NIP kepala sekolah bisa diubah dari kotak akun.
-- Tamu kini bisa mengisi identitas sekolah/guru sendiri.
-
-Daftar & OTP
-- Tab Masuk / Daftar Akun Baru, 3 langkah, tutorial singkat (kotak panduan + komentar HTML).
-- OTP berlaku 5 menit dengan hitung mundur; tombol kirim terkunci selama hitung mundur (per Gmail, tetap berlaku walau halaman dimuat ulang, sinkron dengan server).
-- Perbaikan bug: pendaftaran jenjang SMP/SMA gagal karena CHECK pada schema lama. Kini ada fallback otomatis; schema.sql diperbarui untuk instalasi baru.
-
-PWA
-- sw.js: kau-access.js/index.html kini network-first dan /api tidak di-cache (sebelumnya file lama bisa tersangkut di cache). Versi cache dinaikkan ke v3.2.0.
-
-==== PEMBARUAN 2: Profil tunggal, terkunci akun, OTP di bawah, input tanggal ====
-- Kolom registrasi dan "Data Identitas Ujian" disatukan: Sekolah, Nama Guru, NIP Guru, Mapel hanya ada SATU set (bagian 1). Tidak ada lagi kolom ganda.
-- Setelah daftar, 4 data itu TERKUNCI pada akun (readonly) dan terisi otomatis saat login Gmail di perangkat mana pun. Perubahan hanya oleh admin: admin.html punya tombol baru "Edit Profil (Sekolah/Guru/NIP/Mapel)".
-- Nama & NIP Kepala Sekolah wajib diisi, tetap bisa diedit user; tersimpan otomatis ke akun (/api/profile/update kini hanya menerima dua field ini) dan muncul lagi di perangkat lain.
-- Urutan pendaftaran: profil lengkap -> jenjang/jenis guru/WhatsApp -> paling bawah Gmail + Kirim OTP (ditolak bila profil belum lengkap) -> OTP -> "Verifikasi & Daftar" (daftar otomatis setelah OTP benar).
-- Isi bawaan contoh (SDN Nagreg, Apipudin, dst.) dikosongkan agar tidak ikut terdaftar.
-- Tanggal Tes & Tanggal Periksa memakai input tanggal (date picker); laporan/LJK tetap tampil "5 Maret 2026".
-- File baru/berubah putaran ini: index.html, kau-access.js, admin.html, functions/api/profile/update.js
-
-==== PEMBARUAN 3: Hubungi Admin via WhatsApp ====
-- Pengguna terdaftar yang mengklik/fokus/mengetik di kolom terkunci (Sekolah, Nama Guru, NIP Guru, Mapel) otomatis diarahkan ke dialog "Perubahan perlu persetujuan admin" dengan tombol hijau "Hubungi Admin" berikon WhatsApp. Tombol yang sama juga ada di catatan kunci pada bagian Profil.
-- Pesan WhatsApp terisi otomatis (nama, Gmail, sekolah, data yang ingin diubah).
-- Nomor admin diambil dari pengaturan admin ("admin_whatsapp" di admin.html) lewat /api/access/promotion (kini mengembalikan adminWhatsapp & adminMessageTemplate). Format 08xxx otomatis diubah ke 62xxx. Sebelumnya nomor ini tidak pernah dipakai (default 628xxxxxxxxxx).
-- Dialog batas kuota kelas/mapel/perangkat memakai nomor & ikon yang sama.
-- File berubah: index.html, kau-access.js, functions/api/access/promotion.js
+SEBELUMNYA: login Gmail (OTP perangkat baru), OTP 5 menit + hitung mundur, profil tunggal terkunci akun, batasan tamu (LJK & scan boleh; ekspor/cetak laporan tidak), tombol Hubungi Admin WhatsApp, input tanggal, perbaikan cache PWA.

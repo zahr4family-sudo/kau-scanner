@@ -657,7 +657,7 @@
           <div><label>Materi Pokok</label><input id="inMateri" value="BAB I - BAB V" oninput="saveState()" onchange="saveState()" /></div>
           <div>
             <label>Kelas / Semester</label>
-            <input id="inKelas" list="listMasterKelas" value="I (Satu)/ Ganjil" oninput="saveState()" onchange="onIdentityClassOrSubjectEdited()" />
+            <input id="inKelas" list="listMasterKelas" value="I (Satu)/ Ganjil" onchange="onIdentityClassOrSubjectEdited()" />
             <datalist id="listMasterKelas"></datalist>
           </div>
           <div><label>Tahun Pelajaran</label><input id="inTapel" value="2025 - 2026" oninput="saveState()" onchange="saveState()" /></div>
@@ -775,7 +775,7 @@
         <div class="toolbar" style="margin-bottom:0;">
           <button class="btn btn-outline btn-sm" onclick="exportBackupJSON()">💾 Unduh Cadangan Semua Kelas (.json)</button>
           <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">📂 Pulihkan Cadangan (.json)<input type="file" accept=".json,application/json" style="display:none" onchange="importBackupJSON(event)"></label>
-          <button class="btn btn-warning btn-sm" onclick="startFreshExam()">🧹 Kosongkan Jawaban Sesi Ini</button>
+          <button class="btn btn-warning btn-sm" onclick="startFreshExam()" title="Menghapus data ulangan/tes (jawaban, nilai, remedial) BESERTA data siswa pada sesi aktif. Kelas, mapel, dan identitas akun tidak berubah.">🧹 Kosongkan Data Ulangan/Tes &amp; Siswa</button>
           <button class="btn btn-danger btn-sm" onclick="resetToDefaultSettings()">🔄 Reset / Kembali ke Pengaturan Awal</button>
         </div>
       </div>
@@ -1338,16 +1338,30 @@ function renderMultiContextUI() {
 
   const dlKelas = document.getElementById('listMasterKelas');
   const dlMapel = document.getElementById('listMasterMapel');
-  if (dlKelas) dlKelas.innerHTML = workspace.masterClasses.map(k => `<option value="${escapeAttr(k)}">`).join('');
-  if (dlMapel) dlMapel.innerHTML = workspace.masterSubjects.map(m => `<option value="${escapeAttr(m)}">`).join('');
+  const kauG = (typeof kauAllowedGrades === 'function') ? kauAllowedGrades() : null;
+  const kauS = (typeof kauAllowedSubjects === 'function') ? kauAllowedSubjects() : null;
+  const kelasChoices = kauG ? kauG.flatMap(g => ['Ganjil', 'Genap'].map(sm => `${g} / ${sm}`)) : workspace.masterClasses;
+  const mapelChoices = kauS ? kauS.list : workspace.masterSubjects;
+  if (dlKelas) dlKelas.innerHTML = kelasChoices.map(k => `<option value="${escapeAttr(k)}">`).join('');
+  if (dlMapel) dlMapel.innerHTML = mapelChoices.map(m => `<option value="${escapeAttr(m)}">`).join('');
 
   const selClass = document.getElementById('quickClassSelect');
   if (selClass) {
-    const allClasses = [...new Set([...workspace.masterClasses, curKelas].filter(Boolean))];
+    let allClasses;
+    if (kauG && typeof kauClassKey === 'function') {
+      // Daftar kelas mengikuti hak akses: kelas yang sudah punya sesi + kelas yang diizinkan (Ganjil & Genap); tidak menampilkan kelas di luar hak akses
+      const seen = new Map();
+      workspace.sessions.forEach(s => { const k = (s.meta.kelas || '').trim(); if (k) seen.set(kauClassKey(k), k); });
+      if (curKelas) seen.set(kauClassKey(curKelas), curKelas);
+      kelasChoices.forEach(k => { if (!seen.has(kauClassKey(k))) seen.set(kauClassKey(k), k); });
+      allClasses = [...seen.values()];
+    } else {
+      allClasses = [...new Set([...workspace.masterClasses, curKelas].filter(Boolean))];
+    }
     selClass.innerHTML = allClasses.map(k => {
       const cntSes = workspace.sessions.filter(s => (s.meta.kelas || '').trim() === k).length;
       return `<option value="${escapeAttr(k)}" ${k === curKelas ? 'selected' : ''}>${escapeAttr(k)}${cntSes > 0 ? ` (${cntSes} Mapel)` : ''}</option>`;
-    }).join('') + `<option value="__NEW_CLASS__">+ Tambah Kelas Baru...</option>`;
+    }).join('') + `<option value="__NEW_CLASS__">${(typeof kauHasAddableClass === 'function' && !kauHasAddableClass()) ? '🔒 Tambah kelas (perlu izin admin)' : '+ Tambah Kelas Baru...'}</option>`;
   }
 
   const selSubj = document.getElementById('quickSubjectSelect');
@@ -1362,7 +1376,7 @@ function renderMultiContextUI() {
     });
     html += `</optgroup>`;
 
-    const availableMasterMapel = workspace.masterSubjects.filter(m => !existingMapelsInClass.has(m));
+    const availableMasterMapel = mapelChoices.filter(m => !existingMapelsInClass.has(m));
     if (availableMasterMapel.length > 0) {
       html += `<optgroup label="+ Tambah Mapel ke Kelas Ini">`;
       availableMasterMapel.forEach(m => {
@@ -1370,7 +1384,7 @@ function renderMultiContextUI() {
       });
       html += `</optgroup>`;
     }
-    html += `<option value="__NEW_MAPEL__">+ Ketik Mata Pelajaran Baru...</option>`;
+    html += `<option value="__NEW_MAPEL__">${(typeof kauHasAddableSubject === 'function' && !kauHasAddableSubject()) ? '🔒 Tambah mapel (perlu izin admin)' : '+ Tambah Mata Pelajaran...'}</option>`;
     selSubj.innerHTML = html;
   }
 
@@ -1481,11 +1495,7 @@ async function createSessionForClassAndSubject(kelasName, mapelName, templateSes
   if(!localStorage.getItem('kau_access_session')){alert('Pengguna tamu hanya dapat menggunakan satu kelas. Registrasi/login untuk menambah kelas.');return;}
   const kls=String(kelasName||'').trim(),mpl=String(mapelName||'').trim();
   const duplicate=workspace.sessions.find(x=>(x.meta.kelas||'').trim()===kls&&(x.meta.mapel||'').trim()===mpl); if(duplicate){switchActiveSession(duplicate.id);return;}
-  const userId=localStorage.getItem('kau_access_user_id');
-  if(!userId){kauQuotaModal('class',{unregistered:true});return;}
-  const classExists=workspace.sessions.some(x=>(x.meta.kelas||'').trim()===kls);const kind=classExists?'subject':'class';
-  const check=await kauCheckAccess(kind);if(!check.allowed){kauQuotaModal(kind,check);return;}
-  const consumed=await kauConsumeAccess(kind,`${kls}|${mpl}`);if(!consumed.ok){kauQuotaModal(kind,consumed);return;}
+  if(!(await kauAuthorizeTarget(kls,mpl)))return;   // sesuai hak akses: PAI semua kelas jenjang / non-PAI 1 kelas & 1 mapel
   return createSessionForClassAndSubjectCore(kelasName,mapelName,templateSession);
 }
 
@@ -1507,23 +1517,13 @@ function createSessionForClassAndSubjectCore(kelasName, mapelName, templateSessi
 
   workspace.sessions.push(newSes);
   switchActiveSession(newSes.id);
+  if (typeof kauApplyEntitlementToWorkspace === 'function') kauApplyEntitlementToWorkspace();
 }
 
 function onQuickClassChange(val) {
   if (val === '__NEW_CLASS__') {
-    const newKls = prompt('Masukkan Nama Kelas Baru (contoh: IV-A / Ganjil):');
-    if (!newKls || !newKls.trim()) {
-      renderMultiContextUI();
-      return;
-    }
-    const cleanKls = newKls.trim();
-    if (!workspace.masterClasses.includes(cleanKls)) workspace.masterClasses.push(cleanKls);
-    const existing = workspace.sessions.find(s => (s.meta.kelas || '').trim() === cleanKls);
-    if (existing) {
-      switchActiveSession(existing.id);
-    } else {
-      createSessionForClassAndSubject(cleanKls, state.meta.mapel || 'PAI', state);
-    }
+    renderMultiContextUI();
+    kauAddClassFlow();
     return;
   }
 
@@ -1544,19 +1544,8 @@ function onQuickClassChange(val) {
 function onQuickSubjectChange(val) {
   const curKelas = (state.meta.kelas || '').trim();
   if (val === '__NEW_MAPEL__') {
-    const newMpl = prompt(`Masukkan Nama Mata Pelajaran Baru untuk ${curKelas}:`);
-    if (!newMpl || !newMpl.trim()) {
-      renderMultiContextUI();
-      return;
-    }
-    const cleanMpl = newMpl.trim();
-    if (!workspace.masterSubjects.includes(cleanMpl)) workspace.masterSubjects.push(cleanMpl);
-    const existing = workspace.sessions.find(s => (s.meta.kelas || '').trim() === curKelas && (s.meta.mapel || '').trim() === cleanMpl);
-    if (existing) {
-      switchActiveSession(existing.id);
-    } else {
-      createSessionForClassAndSubject(curKelas, cleanMpl, state);
-    }
+    renderMultiContextUI();
+    kauAddSubjectFlow();
     return;
   }
 
@@ -1574,35 +1563,26 @@ async function createNewSessionPrompt() {
 }
 
 async function createNewSessionPromptOriginal() {
-  const jenjang=document.getElementById('kauLevel')?.value||'SD';
-  const daftar=jenjang==='SD'?['I','II','III','IV','V','VI']:jenjang==='SMP'?['VII','VIII','IX']:['X','XI','XII'];
-  const label=jenjang==='SD'?'SD':jenjang==='SMP'?'SLTP':'SLTA';
-  const pilihan=daftar.map((v,i)=>`${i+1}. ${v}`).join('\n');
-  const pilih=prompt(`Pilih kelas ${label} (ketik nomor):\n${pilihan}`, '1');
-  if(pilih===null)return;const n=parseInt(pilih,10);if(!Number.isInteger(n)||n<1||n>daftar.length)return alert('Pilihan kelas tidak valid.');
-  const kls=daftar[n-1]+' / '+(state.meta.kelas.split('/').pop()?.trim()||'Ganjil');
-  const mpl='PAI';
-  const existing=workspace.sessions.find(s=>(s.meta.kelas||'').trim()===kls.trim()&&(s.meta.mapel||'').trim()===mpl);
-  if(existing){switchActiveSession(existing.id);return;}
-  createSessionForClassAndSubject(kls,mpl,state);
+  return kauAddSessionFlow();   // daftar pilihan mengikuti hak akses pengguna
 }
 
 function duplicateActiveSession() {
   duplicateSessionById(state.id);
 }
 
-function duplicateSessionById(sesId) {
-  if(!localStorage.getItem('kau_access_session')){alert('Pengguna tamu hanya boleh memiliki satu kelas. Registrasi/login untuk duplikasi kelas.');return;}
+async function duplicateSessionById(sesId) {
+  if (!localStorage.getItem('kau_access_session')) { alert('Pengguna tamu hanya boleh memiliki satu kelas. Registrasi/login untuk duplikasi kelas.'); return; }
   const src = workspace.sessions.find(s => s.id === sesId);
   if (!src) return;
-  const kls = prompt('Salin ke Kelas:', src.meta.kelas);
-  if (!kls || !kls.trim()) return;
-  const mpl = prompt('Salin ke Mata Pelajaran:', src.meta.mapel);
-  if (!mpl || !mpl.trim()) return;
+  // Target duplikasi hanya yang sesuai hak akses (kelas x semester x mapel yang diizinkan & belum ada).
+  const target = await kauPickDuplicateTarget(src);
+  if (!target) return;
+  const [kls, mpl] = target;
+  if (!(await kauAuthorizeTarget(kls, mpl))) return;   // pengaman ganda (server tetap penentu akhir)
   const includeScores = confirm('Ikut salin jawaban/nilai siswa? (OK = Salin beserta jawaban, Cancel = Hanya daftar siswa & kunci soal)');
   const copy = normalizeSession({
     id: genSessionId(),
-    meta: { ...src.meta, kelas: kls.trim(), mapel: mpl.trim() },
+    meta: { ...src.meta, kelas: kls, mapel: mpl },
     config: JSON.parse(JSON.stringify(src.config)),
     students: includeScores ? JSON.parse(JSON.stringify(src.students)) : cloneRosterClean(src.students)
   });
@@ -1641,7 +1621,11 @@ function applySchoolIdentityToAll() {
   alert(`Identitas sekolah berhasil diterapkan ke ${workspace.sessions.length} sesi kelas & mata pelajaran.`);
 }
 
-function onIdentityClassOrSubjectEdited() {
+async function onIdentityClassOrSubjectEdited() {
+  if (localStorage.getItem('kau_access_session') && typeof kauGuardIdentityEdit === 'function') {
+    const ok = await kauGuardIdentityEdit();
+    if (!ok) { syncInputsFromState(); renderMultiContextUI(); return; }   // kembalikan ke nilai sebelumnya
+  }
   saveState();
   renderMultiContextUI();
 }
@@ -1910,8 +1894,11 @@ function importBackupJSON(ev) {
   rd.readAsText(file, 'UTF-8');
 }
 
+// Kosongkan data ulangan/tes BESERTA data siswa pada sesi aktif: jawaban, nilai, remedial, dan daftar siswa (NIS & nama) dihapus.
+// Kelas, mata pelajaran, identitas akun, dan kunci jawaban/pengaturan LJK sesi tidak berubah.
 function startFreshExam() {
-  if (!confirm(`Kosongkan daftar siswa & semua jawaban pada sesi "${state.meta.kelas} - ${state.meta.mapel}" untuk memulai ujian baru?`)) return;
+  const n = (state.students || []).length;
+  if (!confirm(`Kosongkan data ulangan/tes DAN data siswa pada sesi "${state.meta.kelas} - ${state.meta.mapel}"?\n\nJawaban, nilai, remedial, serta ${n} data siswa (NIS & nama) akan dihapus.\nKelas, mata pelajaran, dan identitas akun tidak berubah.\n\nTindakan ini tidak dapat dibatalkan (unduh cadangan dulu bila perlu).`)) return;
   const padLen = state.config.idFieldType === 'nomor_peserta' ? state.config.idDigits : 3;
   state.students = [{ nis: '1'.padStart(padLen, '0'), nama: 'SISWA 1', pg: '', bs: '', pgRawBlocks: null, bsRawBlocks: null, ur: [], remedial: null }];
   sessionScanCount = 0;
@@ -1925,23 +1912,44 @@ function startFreshExam() {
   prepareNextScan(false);
 }
 
+// Reset ke pengaturan awal. Untuk pengguna terdaftar, data yang dibatasi akses TIDAK berubah:
+// identitas akun (sekolah, nama guru, NIP, mapel), Nama & NIP Kepala Sekolah, serta daftar kelas/mapel sesi.
 async function resetToDefaultSettings() {
-  if (!confirm('Kembalikan seluruh pengaturan KAU, semua sesi kelas/pelajaran, kunci jawaban, dan data siswa ke pengaturan awal (default)?')) return;
-  workspace = getDefaultWorkspace();
-  state = workspace.sessions[0];
+  const registered = typeof kauIsRegistered === 'function' && kauIsRegistered();
+  const msg = registered
+    ? 'Kembalikan pengaturan, kunci jawaban, jawaban, nilai, dan data siswa ke pengaturan awal?\n\nTIDAK berubah (terikat akun): sekolah, nama & NIP guru, mata pelajaran, Kepala Sekolah, serta daftar kelas/mapel sesi Anda.\n\nTip: untuk mengosongkan data ulangan/tes beserta data siswa pada satu sesi saja, gunakan tombol Kosongkan Data Ulangan/Tes & Siswa.'
+    : 'Kembalikan seluruh pengaturan KAU, semua sesi kelas/pelajaran, kunci jawaban, dan data siswa ke pengaturan awal (default)?';
+  if (!confirm(msg)) return;
+  const old = workspace;
+  const fresh = getDefaultWorkspace();
+  if (registered && old && old.sessions && old.sessions.length) {
+    const tpl = fresh.sessions[0], activeIdx = Math.max(0, old.sessions.findIndex(x => x.id === old.activeSessionId));
+    const keep = ['sekolah', 'guru', 'nipGuru', 'kepsek', 'nipKepsek'];
+    fresh.sessions = old.sessions.map((o, i) => {
+      const meta = { ...tpl.meta, kelas: o.meta.kelas, mapel: o.meta.mapel };
+      keep.forEach(k => { if (o.meta[k] != null) meta[k] = o.meta[k]; });
+      return normalizeSession({ id: i === 0 ? tpl.id : genSessionId(), meta, config: JSON.parse(JSON.stringify(tpl.config)), students: JSON.parse(JSON.stringify(tpl.students)) });
+    });
+    fresh.activeSessionId = fresh.sessions[activeIdx].id;
+  }
+  workspace = fresh;
+  state = workspace.sessions.find(x => x.id === workspace.activeSessionId) || workspace.sessions[0];
   sessionScanCount = 0;
   document.getElementById('scanCounterBadge').textContent = 'Terscan Sesi Ini: 0 LJK';
   localStorage.removeItem(STORAGE_KEY_KAU);
   LEGACY_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
   persistNow();
   syncInputsFromState();
+  if (registered) {
+    try { const p = JSON.parse(localStorage.getItem('kau_profile_cache') || 'null'); if (p) kauApplyAccountProfile(p, false); } catch (e) { console.warn(e); }
+  }
   renderMultiContextUI();
   renderStudentsTable();
   renderInputJawabanTable();
   renderLJKPreview();
   prepareNextScan(false);
   renderReport();
-  alert('Aplikasi KAU berhasil dikembalikan ke pengaturan awal.');
+  alert(registered ? 'Pengaturan dikembalikan ke awal. Data akun, kelas, dan mapel Anda tidak berubah.' : 'Aplikasi KAU berhasil dikembalikan ke pengaturan awal.');
 }
 
 // ==================== MANAJEMEN SISWA (MAKS. 500 PESERTA) ====================
@@ -6168,7 +6176,7 @@ window.addEventListener('offline', () => {
 window.addEventListener('DOMContentLoaded', initApp);
 </script>
 
-<script src="kau-access.js?v=6"></script>
+<script src="kau-access.js?v=8"></script>
 <div id="kauQuotaDialog" style="display:none;position:fixed;inset:0;background:#0008;z-index:99999;align-items:center;justify-content:center;padding:16px"><div style="background:white;border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px #0003"><h3 id="kauQuotaTitle">Batas akses tercapai</h3><p id="kauQuotaInfo"></p><p>Untuk mengajukan penambahan akses, hubungi admin.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" id="kauQuotaWhatsapp">Hubungi Admin via WhatsApp untuk Tambah Akses</button><button class="btn btn-outline" onclick="document.getElementById('kauQuotaDialog').style.display='none'">Tutup</button></div></div></div>
 </body>
 </html>

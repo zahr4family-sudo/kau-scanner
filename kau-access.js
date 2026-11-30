@@ -189,10 +189,11 @@ function kauCompleteLogin(d, message, fromRegister = false) {
   if (d.profile) { kauCacheProfile(d.profile); kauApplyAccountProfile(d.profile, true); }
   kauUpdateGuestUI();
   kauStatus(message || 'Berhasil masuk.');
+  kauLoadEntitlement();
   try { if (typeof persistNow === 'function') persistNow(); } catch {}
 }
 function kauClearSession() {
-  [KAU_LS.user, KAU_LS.session, KAU_LS.profile, KAU_LS.accessOk].forEach(k => localStorage.removeItem(k));
+  [KAU_LS.user, KAU_LS.session, KAU_LS.profile, KAU_LS.accessOk, 'kau_ent_cache'].forEach(k => localStorage.removeItem(k)); kauEnt = null;
 }
 function kauLogout() {
   if (!confirm('Keluar dari akun KAU di perangkat ini? Data kelas di perangkat tetap tersimpan; profil akun tetap aman online.')) return;
@@ -268,9 +269,9 @@ function kauApplyAccountProfile(p, forceSubject = false) {
 }
 async function kauRestoreProfile() {
   if (!kauIsRegistered()) return;
-  try { const c = JSON.parse(localStorage.getItem(KAU_LS.profile) || 'null'); if (c) kauApplyAccountProfile(c); } catch {}  // tampil instan / offline
+  try { const c = JSON.parse(localStorage.getItem(KAU_LS.profile) || 'null'); if (c) kauApplyAccountProfile(c); kauEnt = JSON.parse(localStorage.getItem('kau_ent_cache') || 'null'); } catch {}  // tampil instan / offline
   const r = await kauPost('/profile/me', {}, true);
-  if (r.ok && r.data.profile) { kauCacheProfile(r.data.profile); kauApplyAccountProfile(r.data.profile); return; }
+  if (r.ok && r.data.profile) { kauCacheProfile(r.data.profile); kauApplyAccountProfile(r.data.profile); await kauLoadEntitlement(); return; }
   if (r.status === 401) {
     kauClearSession(); kauUpdateGuestUI();
     kauStatus('Sesi login berakhir. Silakan masuk kembali dengan Gmail Anda.', true);
@@ -377,13 +378,18 @@ async function kauOpenWhatsApp(message) {
   if (!a.wa) { alert('Nomor WhatsApp admin belum diatur. Silakan coba lagi nanti.'); return; }
   window.open(`https://wa.me/${a.wa}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
 }
-function kauLockedFieldDialog(label) {
+async function kauWaText(topic) {
+  const a = await kauLoadAdminInfo();
+  let p = {}; try { p = JSON.parse(localStorage.getItem(KAU_LS.profile) || '{}'); } catch {}
+  return `${a.template}: Mohon bantuan ${topic}.\nNama: ${p.teacher_name || '-'}\nGmail: ${p.email || '-'}\nSekolah: ${p.school || '-'}\nKeterangan: `;
+}
+function kauAdminContactDialog({ title, message, topic }) {
   let d = kauEl('kauAdminDialog');
   if (!d) {
     d = document.createElement('div'); d.id = 'kauAdminDialog';
     d.style.cssText = 'position:fixed;inset:0;background:#0008;z-index:99999;display:none;align-items:center;justify-content:center;padding:16px';
     d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px #0003">' +
-      '<h3 style="margin:0 0 8px">🔒 Perubahan perlu persetujuan admin</h3>' +
+      '<h3 id="kauAdminTitle" style="margin:0 0 8px"></h3>' +
       '<p id="kauAdminMsg" style="margin:0 0 14px;line-height:1.45"></p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
       '<button id="kauAdminWa" class="btn" style="display:inline-flex;align-items:center;gap:8px;background:#25D366;color:#fff;border:0;font-weight:700">' + KAU_WA_ICON + ' Hubungi Admin</button>' +
@@ -392,14 +398,18 @@ function kauLockedFieldDialog(label) {
     kauEl('kauAdminClose').onclick = () => { d.style.display = 'none'; };
     d.addEventListener('click', e => { if (e.target === d) d.style.display = 'none'; });
   }
-  kauEl('kauAdminMsg').textContent = `Data ${label} terkunci pada akun Anda dan tidak dapat diubah sendiri. Untuk mengubahnya, silakan hubungi admin lewat WhatsApp dan sampaikan data yang ingin diperbarui.`;
-  kauEl('kauAdminWa').onclick = async () => {
-    const a = await kauLoadAdminInfo();
-    let p = {}; try { p = JSON.parse(localStorage.getItem(KAU_LS.profile) || '{}'); } catch {}
-    kauOpenWhatsApp(`${a.template}: Mohon bantuan mengubah data ${label}.\nNama: ${p.teacher_name || '-'}\nGmail: ${p.email || '-'}\nSekolah: ${p.school || '-'}\nPerubahan yang diminta: `);
-  };
+  kauEl('kauAdminTitle').textContent = title;
+  kauEl('kauAdminMsg').textContent = message;
+  kauEl('kauAdminWa').onclick = async () => kauOpenWhatsApp(await kauWaText(topic));
   d.style.display = 'flex';
   kauLoadAdminInfo();   // siapkan nomor lebih awal
+}
+function kauLockedFieldDialog(label) {
+  kauAdminContactDialog({
+    title: '🔒 Perubahan perlu persetujuan admin',
+    message: `Data ${label} terkunci pada akun Anda dan tidak dapat diubah sendiri. Untuk mengubahnya, silakan hubungi admin lewat WhatsApp dan sampaikan data yang ingin diperbarui.`,
+    topic: `mengubah data ${label}`
+  });
 }
 const KAU_LOCKED_LABELS = { inSekolah: 'nama sekolah', inGuru: 'nama guru', inNipGuru: 'NIP guru', inMapel: 'mata pelajaran' };
 function kauGuardLockedFields() {
@@ -415,7 +425,243 @@ function kauGuardLockedFields() {
   });
 }
 
-/* ---------- Kuota kelas/mapel (tidak berubah) ---------- */
+/* ---------- HAK AKSES KELAS & MAPEL ----------
+ * Guru PAI    : GRATIS semua kelas pada jenjangnya (Ganjil & Genap) + mapel PAI. Kelas/mapel lain = izin admin.
+ * Guru non-PAI: GRATIS 1 kelas (Ganjil & Genap) + 1 mapel (mapel profil). Tambahan = izin admin.
+ * Kuota kelas dihitung per TINGKAT (semester tidak dihitung). Penegakan final ada di server (/api/access/consume). */
+const KAU_ALL_GRADES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const KAU_GRADES_BY_LEVEL = { SD: KAU_ALL_GRADES.slice(0, 6), SMP: ['VII', 'VIII', 'IX'], SMA: ['X', 'XI', 'XII'] };
+const KAU_SEMESTERS = ['Ganjil', 'Genap'];
+let kauEnt = null;
+
+function kauGradeOf(kelas) {
+  const t = String(kelas || '').split('/')[0].replace(/\(.*?\)/g, '').trim().toUpperCase();
+  const m = /^(XII|XI|X|IX|VIII|VII|VI|IV|V|III|II|I)\b/.exec(t);
+  if (m) return m[1];
+  const n = /^(\d{1,2})\b/.exec(t);
+  return n && +n[1] >= 1 && +n[1] <= 12 ? KAU_ALL_GRADES[+n[1] - 1] : '';
+}
+function kauSemesterOf(kelas) {
+  const part = String(kelas || '').split('/').slice(1).join('/').trim();
+  return /genap/i.test(part) ? 'Genap' : 'Ganjil';
+}
+function kauClassKey(kelas) { return kauGradeOf(kelas) + '|' + kauSemesterOf(kelas); }
+function kauJenjang() { const v = kauEl('kauLevel')?.value; return KAU_GRADES_BY_LEVEL[v] ? v : 'SD'; }
+function kauCacheEnt() { try { localStorage.setItem('kau_ent_cache', JSON.stringify(kauEnt)); } catch {} }
+async function kauLoadEntitlement() {
+  if (!kauIsRegistered()) { kauEnt = null; return null; }
+  const r = await kauPost('/access/entitlement', {}, true);
+  if (r.ok && r.data.ok) { kauEnt = r.data; kauCacheEnt(); }
+  else if (!kauEnt) { try { kauEnt = JSON.parse(localStorage.getItem('kau_ent_cache') || 'null'); } catch {} }
+  kauApplyEntitlementToWorkspace();
+  return kauEnt;
+}
+function kauAllowedGrades() {   // null = belum diketahui
+  if (!kauIsRegistered() || !kauEnt) return null;
+  if (kauEnt.unlimited || kauEnt.classes.extended) return KAU_ALL_GRADES.slice();
+  if (kauEnt.classes.used >= kauEnt.classes.limit) return kauEnt.classes.list.slice();      // jatah penuh: hanya yang sudah terpakai
+  const lv = KAU_GRADES_BY_LEVEL[kauEnt.level] ? kauEnt.level : kauJenjang();
+  return KAU_GRADES_BY_LEVEL[lv].slice();
+}
+function kauDisplaySubject(lc) {
+  const hit = (typeof workspace !== 'undefined' ? workspace.sessions : []).map(s => (s.meta.mapel || '').trim()).find(m => m.toLowerCase() === lc);
+  return hit || (lc === 'pai' ? 'PAI' : lc.charAt(0).toUpperCase() + lc.slice(1));
+}
+function kauAllowedSubjects() {  // {list, canType} atau null
+  if (!kauIsRegistered() || !kauEnt) return null;
+  const e = kauEnt.subjects, base = kauEnt.teacherType === 'PAI' ? 'PAI' : (e.base || '');
+  const set = new Map(); if (base) set.set(base.toLowerCase(), base);
+  e.list.forEach(lc => { if (!set.has(lc)) set.set(lc, kauDisplaySubject(lc)); });
+  // guru non-PAI tanpa mapel di profil (mis. wali kelas) boleh mengetik SATU mapel gratis; selebihnya perlu izin admin
+  const canType = kauEnt.unlimited || ((e.extended || (!base && kauEnt.teacherType !== 'PAI')) && e.used < e.limit);
+  return { list: [...set.values()], canType };
+}
+function kauSessionExists(kelas, mapel) {
+  const k = kauClassKey(kelas), m = String(mapel || '').trim().toLowerCase();
+  return workspace.sessions.some(s => kauClassKey(s.meta.kelas) === k && (s.meta.mapel || '').trim().toLowerCase() === m);
+}
+function kauHasAddableClass() {
+  const g = kauAllowedGrades(); if (!g) return true;
+  const m = (state.meta.mapel || '').trim();
+  return g.some(x => KAU_SEMESTERS.some(sm => !kauSessionExists(`${x} / ${sm}`, m)));
+}
+function kauHasAddableSubject() {
+  const s = kauAllowedSubjects(); if (!s) return true;
+  return s.canType || s.list.some(m => !kauSessionExists(state.meta.kelas, m));
+}
+function kauAccessSummary() {
+  if (!kauEnt) return '';
+  if (kauEnt.unlimited) return 'Hak akses Anda: tanpa batas (mode promosi/VIP).';
+  if (kauEnt.teacherType === 'PAI' && !kauEnt.classes.extended && !kauEnt.subjects.extended) return `Hak akses gratis Guru PAI: semua kelas ${kauJenjang() === 'SD' ? 'SD' : kauJenjang() === 'SMP' ? 'SLTP' : 'SLTA'} (Ganjil & Genap) untuk mapel PAI.`;
+  return `Hak akses Anda: ${kauEnt.classes.limit} kelas (Ganjil & Genap) dan ${kauEnt.subjects.limit} mata pelajaran. Terpakai: ${kauEnt.classes.used}/${kauEnt.classes.limit} kelas, ${kauEnt.subjects.used}/${kauEnt.subjects.limit} mapel.`;
+}
+// Sesi default yang belum berisi jawaban dipindahkan ke kelas/mapel yang diizinkan (mis. perangkat baru).
+function kauApplyEntitlementToWorkspace() {
+  try {
+    const g = kauAllowedGrades(), s = kauAllowedSubjects();
+    if (!g || !s || typeof workspace === 'undefined') return;
+    let changed = false;
+    workspace.sessions.slice().forEach(ses => {
+      const pristine = ses.students.every(st => !(st.pg || st.bs || (st.ur && st.ur.length)));
+      // sesi contoh bawaan (id default) disesuaikan labelnya ke kelas/mapel yang diizinkan; datanya tidak disentuh
+      const isDefault = ses.id === 'ses_default_1';
+      if (!pristine && !isDefault) return;
+      let kelas = ses.meta.kelas, mapel = ses.meta.mapel;
+      if (g.length && !g.includes(kauGradeOf(kelas))) kelas = `${g[0]} / ${kauSemesterOf(kelas)}`;
+      if (s.list.length && !s.list.some(x => x.toLowerCase() === (mapel || '').trim().toLowerCase())) mapel = s.list[0];
+      if (kelas === ses.meta.kelas && mapel === ses.meta.mapel) return;
+      const clash = (k, m) => workspace.sessions.find(o => o !== ses && kauClassKey(o.meta.kelas) === kauClassKey(k) && (o.meta.mapel || '').trim().toLowerCase() === (m || '').trim().toLowerCase());
+      const dup = clash(kelas, mapel);
+      if (dup) {
+        if (pristine && workspace.sessions.length > 1) {          // sesi kosong yang kembar dibuang
+          workspace.sessions.splice(workspace.sessions.indexOf(ses), 1);
+          if (workspace.activeSessionId === ses.id) switchActiveSession(dup.id);
+          changed = true;
+        } else {                                                  // coba semester lain pada kelas yang sama
+          const alt = `${kauGradeOf(kelas)} / ${kauSemesterOf(kelas) === 'Ganjil' ? 'Genap' : 'Ganjil'}`;
+          if (!clash(alt, mapel)) { ses.meta.kelas = alt; ses.meta.mapel = mapel; changed = true; }
+        }
+        return;
+      }
+      ses.meta.kelas = kelas; ses.meta.mapel = mapel; changed = true;
+    });
+    if (changed) { persistNow(); syncInputsFromState(); }
+    renderMultiContextUI();
+  } catch (e) { console.warn(e); }
+}
+
+function kauPick({ title, intro, options, topic }) {
+  return new Promise(resolve => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;background:#0008;z-index:99998;display:flex;align-items:center;justify-content:center;padding:16px';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border-radius:14px;padding:18px;max-width:440px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 60px #0003';
+    const h = document.createElement('h3'); h.style.margin = '0 0 6px'; h.textContent = title; box.appendChild(h);
+    if (intro) { const p = document.createElement('p'); p.style.cssText = 'margin:0 0 10px;font-size:.84rem;color:#475569'; p.textContent = intro; box.appendChild(p); }
+    const list = document.createElement('div'); list.style.cssText = 'overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px';
+    const done = v => { d.remove(); resolve(v); };
+    if (!options.length) { const e = document.createElement('p'); e.style.cssText = 'margin:0;color:#b45309'; e.textContent = 'Tidak ada pilihan lagi pada hak akses Anda.'; list.appendChild(e); }
+    options.forEach(o => { const b = document.createElement('button'); b.className = 'btn btn-outline'; b.style.textAlign = 'left'; b.textContent = o.label; b.onclick = () => done(o.value); list.appendChild(b); });
+    box.appendChild(list);
+    const foot = document.createElement('div'); foot.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #e2e8f0;padding-top:10px';
+    const note = document.createElement('span'); note.style.cssText = 'flex:1 1 100%;font-size:.78rem;color:#64748b'; note.textContent = 'Perlu kelas/mapel lain di luar hak akses gratis? Perlu izin admin.'; foot.appendChild(note);
+    const wa = document.createElement('button'); wa.className = 'btn'; wa.style.cssText = 'display:inline-flex;align-items:center;gap:8px;background:#25D366;color:#fff;border:0;font-weight:700'; wa.innerHTML = KAU_WA_ICON + ' Hubungi Admin';
+    wa.onclick = async () => kauOpenWhatsApp(await kauWaText(topic || 'menambah kelas/mapel'));
+    const cancel = document.createElement('button'); cancel.className = 'btn btn-outline'; cancel.textContent = 'Batal'; cancel.onclick = () => done(null);
+    foot.appendChild(wa); foot.appendChild(cancel); box.appendChild(foot);
+    d.appendChild(box); d.addEventListener('click', e => { if (e.target === d) done(null); });
+    document.body.appendChild(d);
+  });
+}
+async function kauEnsureEnt() { if (!kauEnt) await kauLoadEntitlement(); return !!kauEnt; }
+function kauGuestOnlyOne() { alert('Pengguna tamu hanya dapat menggunakan satu kelas. Masuk/daftar dengan Gmail untuk hak akses kelas & mapel.'); }
+
+// Tambah kelas (untuk mapel aktif): hanya kelas yang diizinkan & belum ada
+async function kauAddClassFlow() {
+  if (!kauIsRegistered()) return kauGuestOnlyOne();
+  await kauEnsureEnt();
+  const g = kauAllowedGrades() || KAU_GRADES_BY_LEVEL[kauJenjang()];
+  const mapel = (state.meta.mapel || '').trim() || 'PAI';
+  const options = [];
+  g.forEach(x => KAU_SEMESTERS.forEach(sm => { const k = `${x} / ${sm}`; if (!kauSessionExists(k, mapel)) options.push({ value: k, label: `Kelas ${x} — Semester ${sm}` }); }));
+  const v = await kauPick({ title: 'Tambah Kelas', intro: `Mapel ${mapel}. ${kauAccessSummary()}`, options, topic: 'menambah kelas' });
+  if (v) await createSessionForClassAndSubject(v, mapel, state);
+}
+// Tambah mapel (untuk kelas aktif)
+async function kauAddSubjectFlow() {
+  if (!kauIsRegistered()) return kauGuestOnlyOne();
+  await kauEnsureEnt();
+  const s = kauAllowedSubjects() || { list: [], canType: true };
+  const kelas = (state.meta.kelas || '').trim();
+  const options = s.list.filter(m => !kauSessionExists(kelas, m)).map(m => ({ value: m, label: m }));
+  if (s.canType) options.push({ value: '__TYPE__', label: '✏️ Ketik mata pelajaran lain…' });
+  let v = await kauPick({ title: 'Tambah Mata Pelajaran', intro: `Kelas ${kelas}. ${kauAccessSummary()}`, options, topic: 'menambah mata pelajaran' });
+  if (v === '__TYPE__') { v = (prompt('Nama mata pelajaran baru:') || '').trim(); if (!v) return; }
+  if (v) await createSessionForClassAndSubject(kelas, v, state);
+}
+// Sesi Baru: kombinasi kelas x semester x mapel yang diizinkan & belum ada
+async function kauAddSessionFlow() {
+  if (!kauIsRegistered()) return kauGuestOnlyOne();
+  await kauEnsureEnt();
+  const g = kauAllowedGrades() || KAU_GRADES_BY_LEVEL[kauJenjang()];
+  const s = kauAllowedSubjects() || { list: [(state.meta.mapel || 'PAI')], canType: false };
+  const options = [];
+  g.forEach(x => KAU_SEMESTERS.forEach(sm => s.list.forEach(m => { const k = `${x} / ${sm}`; if (!kauSessionExists(k, m)) options.push({ value: JSON.stringify([k, m]), label: `Kelas ${x} — Semester ${sm} — ${m}` }); })));
+  const v = await kauPick({ title: 'Tambah Sesi Baru', intro: kauAccessSummary(), options, topic: 'menambah sesi kelas/mapel' });
+  if (v) { const [k, m] = JSON.parse(v); await createSessionForClassAndSubject(k, m, state); }
+}
+// Sesi yang SUDAH berisi data (jawaban siswa) dihitung sebagai pemakaian hak akses, agar jatah gratis tidak bisa ditambah lewat sesi bawaan.
+async function kauSyncExistingUsage() {
+  if (!kauEnt || kauEnt.unlimited || typeof workspace === 'undefined') return;
+  for (const ses of workspace.sessions) {
+    if (ses.students.every(st => !(st.pg || st.bs || (st.ur && st.ur.length)))) continue;   // sesi kosong tidak dihitung
+    const g = kauGradeOf(ses.meta.kelas), lc = (ses.meta.mapel || '').trim().toLowerCase();
+    if (g && !kauEnt.classes.list.includes(g)) {
+      const r = await kauConsumeAccess('class', g);
+      if (r.ok && !r.unlimited) { kauEnt.classes.list.push(g); kauEnt.classes.used = r.used ?? kauEnt.classes.list.length; }
+    }
+    if (lc && !kauEnt.subjects.list.includes(lc)) {
+      const r = await kauConsumeAccess('subject', lc);
+      if (r.ok && !r.unlimited) { kauEnt.subjects.list.push(lc); kauEnt.subjects.used = r.used ?? kauEnt.subjects.list.length; }
+    }
+  }
+  kauCacheEnt();
+}
+// Pilihan target Duplikat: hanya kombinasi kelas/semester/mapel yang diizinkan dan belum punya sesi.
+async function kauPickDuplicateTarget(src) {
+  await kauEnsureEnt();
+  const g = kauAllowedGrades() || KAU_GRADES_BY_LEVEL[kauJenjang()];
+  const s = kauAllowedSubjects() || { list: [(src.meta.mapel || 'PAI')], canType: false };
+  const options = [];
+  g.forEach(x => KAU_SEMESTERS.forEach(sm => s.list.forEach(m => {
+    const kelas = `${x} / ${sm}`;
+    if (!kauSessionExists(kelas, m)) options.push({ value: JSON.stringify([kelas, m]), label: `Kelas ${x} — Semester ${sm} — ${m}` });
+  })));
+  if (!options.length) {      // tidak ada tujuan yang sesuai hak akses -> Duplikat tidak berlaku
+    kauAdminContactDialog({ title: '🔒 Duplikat tidak tersedia', message: `Semua kelas, semester, dan mapel pada hak akses Anda sudah memiliki sesi. ${kauAccessSummary()} Untuk menambah kelas/mapel lain diperlukan izin admin.`, topic: 'duplikat ke kelas/mapel lain' });
+    return null;
+  }
+  const v = await kauPick({
+    title: 'Duplikat ke…',
+    intro: `Salin dari ${src.meta.kelas} — ${src.meta.mapel}. Hanya tujuan sesuai hak akses Anda yang ditampilkan. ${kauAccessSummary()}`,
+    options, topic: 'duplikat ke kelas/mapel lain'
+  });
+  return v ? JSON.parse(v) : null;
+}
+// Pemeriksaan terpusat sebelum sesi dibuat / kelas diubah / sesi diduplikasi
+async function kauAuthorizeTarget(kelas, mapel) {
+  if (!kauIsRegistered()) { kauGuestOnlyOne(); return false; }
+  await kauEnsureEnt();
+  await kauSyncExistingUsage();
+  const grade = kauGradeOf(kelas), mpl = String(mapel || '').trim(), lc = mpl.toLowerCase();
+  if (!grade) { alert('Nama kelas harus diawali tingkat kelas, contoh: IV / Ganjil.'); return false; }
+  if (!mpl) { alert('Mata pelajaran wajib diisi.'); return false; }
+  const g = kauAllowedGrades(), s = kauAllowedSubjects();
+  const denied = (label, topic) => kauAdminContactDialog({ title: '🔒 Di luar hak akses', message: `${label} berada di luar hak akses gratis Anda. ${kauAccessSummary()} Untuk menambahnya diperlukan izin admin.`, topic });
+  if (g && !g.includes(grade)) { denied(`Kelas ${grade}`, `menambah akses kelas ${grade}`); return false; }
+  if (s && !s.list.some(x => x.toLowerCase() === lc) && !s.canType) { denied(`Mata pelajaran ${mpl}`, `menambah akses mata pelajaran ${mpl}`); return false; }
+  const record = async (kind, resource, listKey, store) => {
+    if (kauEnt?.unlimited || kauEnt?.[listKey]?.list.includes(store)) return true;
+    const r = await kauConsumeAccess(kind, resource);
+    if (!r.ok) {
+      if (r.needsAdmin || r.error) kauAdminContactDialog({ title: '🔒 Di luar hak akses', message: (r.error || 'Hak akses penuh.') + ' Hubungi admin untuk izin.', topic: kind === 'class' ? 'menambah akses kelas' : 'menambah akses mata pelajaran' });
+      return false;
+    }
+    if (kauEnt && !r.unlimited) { kauEnt[listKey].list.push(store); kauEnt[listKey].used = r.used ?? kauEnt[listKey].list.length; kauCacheEnt(); }
+    return true;
+  };
+  if (!(await record('class', grade, 'classes', grade))) return false;
+  if (!(await record('subject', mpl, 'subjects', lc))) return false;
+  return true;
+}
+// Dipakai saat teks Kelas pada Data Identitas diedit
+async function kauGuardIdentityEdit() {
+  const kelas = (kauEl('inKelas')?.value || '').trim(), mapel = (kauEl('inMapel')?.value || '').trim();
+  if (kelas === (state.meta.kelas || '').trim() && mapel === (state.meta.mapel || '').trim()) return true;
+  return kauAuthorizeTarget(kelas, mapel);
+}
+
+/* ---------- Kuota kelas/mapel (lama, untuk perangkat) ---------- */
 async function kauCheckAccess(kind) {
   const userId = localStorage.getItem(KAU_LS.user);
   if (!userId) return { allowed: false, unregistered: true, error: 'Login akun KAU diperlukan.' };
