@@ -72,7 +72,7 @@ function kauProfileValues() {
   return {
     teacherName: v('inGuru'), school: v('inSekolah'), nip: v('inNipGuru'), subject: v('inMapel'),
     headmasterName: v('inKepsek'), headmasterNip: v('inNipKepsek'),
-    whatsapp: v('kauWhatsapp'), level: v('kauLevel') || 'SD', teacherType: v('kauTeacherRole') || 'MAPEL', className: v('kauClassName')
+    whatsapp: v('kauWhatsapp').replace(/[\s\-()]/g, '').replace(/^\+/, '').replace(/^0/, '62'), level: v('kauLevel') || 'SD', teacherType: v('kauTeacherRole') || 'MAPEL', className: v('kauClassName')
   };
 }
 function kauProfileProblem(p) {
