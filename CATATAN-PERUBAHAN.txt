@@ -16,3 +16,10 @@ SEBELUMNYA: login Gmail (OTP perangkat baru), OTP 5 menit + hitung mundur, profi
 Penyebab: database D1 di Cloudflare dibuat dari skema lama dan migrasi kolom profil belum pernah dijalankan.
 Perbaikan: functions/api/_utils.js (ensureUsersColumns), register.js, profile/update.js -> bila terjadi error skema, server menambahkan kolom yang kurang secara otomatis lalu mengulang. MIGRASI-DB-MANUAL.sql tersedia sebagai cara manual.
 Nomor WhatsApp berawalan 0 otomatis dikirim sebagai 62.
+
+==== KENYAMANAN OTP ====
+- Tombol "📋 Tempel" di kolom OTP (daftar & login), kolom besar berformat 6 digit.
+- Menempel teks panjang (mis. seluruh isi email) otomatis mengambil 6 digit; huruf dibuang.
+- Login perangkat baru: setelah 6 digit terisi langsung diverifikasi. Daftar: fokus ke tombol "Verifikasi & Daftar".
+- Email OTP: kode ada di judul email (terlihat di notifikasi) dan ditampilkan besar di isi email.
+- File: index.html, kau-access.js, functions/api/otp/request.js

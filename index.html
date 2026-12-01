@@ -495,6 +495,8 @@
     .kau-step{font-weight:800;color:#065f46;margin:12px 0 4px}
     .kau-hint{font-size:.76rem;color:#64748b;margin-top:2px}
     .kau-otp-note{font-size:.8rem;margin-top:6px;min-height:1em}
+    .kau-otp-row{display:flex;gap:8px;align-items:stretch}
+    .kau-otp-input{flex:1;min-width:0;font-size:1.4rem;letter-spacing:.35em;text-align:center;font-weight:800}
     .kau-locked{opacity:.65}
     .kau-locked::after{content:" 🔒"}
     body.kau-registered .kau-guest-only{display:none}
@@ -562,7 +564,7 @@
             <div style="margin-top:10px"><button class="btn btn-primary" id="kauLoginBtn" onclick="kauLogin()">Masuk</button></div>
             <div id="kauLoginOtpBox" style="display:none;margin-top:12px;padding-top:10px;border-top:1px dashed #86efac">
               <label>Kode OTP 6 digit (perangkat baru)</label>
-              <input id="kauLoginOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Kode dari Gmail">
+              <div class="kau-otp-row"><input id="kauLoginOtp" class="kau-otp-input" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••"><button type="button" class="btn btn-outline" onclick="kauPasteOtp('login')">📋 Tempel</button></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
                 <button class="btn btn-primary" onclick="kauVerifyOtp('login')">Verifikasi &amp; Masuk</button>
                 <button class="btn btn-outline" id="kauLoginOtpBtn" onclick="kauRequestOtp('login')">Kirim OTP ke Gmail</button>
@@ -646,7 +648,7 @@
           <label>Gmail aktif *</label><input id="kauEmail" type="email" inputmode="email" autocomplete="email" placeholder="nama@gmail.com">
           <div style="margin-top:8px"><button class="btn btn-outline" id="kauOtpSendBtn" onclick="kauRequestOtp('register')">Kirim OTP ke Gmail</button></div>
           <div id="kauOtpNote" class="kau-otp-note"></div>
-          <label style="margin-top:8px">Kode OTP 6 digit</label><input id="kauOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Kode dari Gmail">
+          <label style="margin-top:8px">Kode OTP 6 digit</label><div class="kau-otp-row"><input id="kauOtp" class="kau-otp-input" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••"><button type="button" class="btn btn-outline" onclick="kauPasteOtp('register')">📋 Tempel</button></div><div class="kau-hint">Tip: salin kode dari email Gmail lalu tekan Tempel, atau tempel langsung di kolom. Teks panjang pun tidak masalah — 6 digit kode diambil otomatis.</div>
           <div style="margin-top:8px"><button class="btn btn-primary" id="kauRegisterBtn" onclick="kauVerifyOtp('register')">Verifikasi &amp; Daftar</button></div>
           <p id="kauRegStatus" role="status" class="kau-otp-note"></p>
         </div>
@@ -6176,7 +6178,7 @@ window.addEventListener('offline', () => {
 window.addEventListener('DOMContentLoaded', initApp);
 </script>
 
-<script src="kau-access.js?v=8"></script>
+<script src="kau-access.js?v=9"></script>
 <div id="kauQuotaDialog" style="display:none;position:fixed;inset:0;background:#0008;z-index:99999;align-items:center;justify-content:center;padding:16px"><div style="background:white;border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px #0003"><h3 id="kauQuotaTitle">Batas akses tercapai</h3><p id="kauQuotaInfo"></p><p>Untuk mengajukan penambahan akses, hubungi admin.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" id="kauQuotaWhatsapp">Hubungi Admin via WhatsApp untuk Tambah Akses</button><button class="btn btn-outline" onclick="document.getElementById('kauQuotaDialog').style.display='none'">Tutup</button></div></div></div>
 </body>
 </html>

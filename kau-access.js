@@ -157,6 +157,33 @@ async function kauVerifyOtp(ctxName = 'register') {
   await kauRegister();            // data profil sudah lengkap -> langsung daftar
 }
 
+/* ---------- Kenyamanan input OTP: tempel, ambil 6 digit otomatis ---------- */
+const kauOtpDigits = t => ((String(t || '').match(/\d{6}/) || [''])[0]) || String(t || '').replace(/\D/g, '').slice(0, 6);
+function kauSetOtp(ctxName, raw) {
+  const c = KAU_OTP_CTX[ctxName] || KAU_OTP_CTX.register, e = kauEl(c.code); if (!e) return '';
+  const d = kauOtpDigits(raw); e.value = d;
+  if (d.length === 6) {
+    if (ctxName === 'login') kauVerifyOtp('login');            // login: langsung masuk
+    else { kauStatus('Kode terisi. Tekan "Verifikasi & Daftar".'); kauEl('kauRegisterBtn')?.focus(); }
+  }
+  return d;
+}
+async function kauPasteOtp(ctxName = 'register') {
+  try {
+    const d = kauSetOtp(ctxName, await navigator.clipboard.readText());
+    if (d.length !== 6) kauStatus('Tidak ada kode 6 digit di clipboard. Salin kode dari email dulu.', true);
+  } catch {
+    kauStatus('Izin tempel ditolak. Tekan lama pada kolom kode lalu pilih "Tempel".', true);
+  }
+}
+function kauInitOtpInputs() {
+  Object.entries(KAU_OTP_CTX).forEach(([name, c]) => {
+    const e = kauEl(c.code); if (!e) return;
+    e.addEventListener('paste', ev => { ev.preventDefault(); kauSetOtp(name, (ev.clipboardData || window.clipboardData)?.getData('text')); });
+    e.addEventListener('input', () => { const d = e.value.replace(/\D/g, ''); if (d !== e.value || d.length > 6) kauSetOtp(name, e.value); else if (d.length === 6) kauSetOtp(name, d); });
+  });
+}
+
 /* ---------- Login Gmail ---------- */
 async function kauLogin() {
   const email = (kauEl('kauLoginEmail')?.value || '').trim().toLowerCase();
@@ -707,6 +734,7 @@ window.addEventListener('DOMContentLoaded', () => {
   kauUpdateGuestUI();
   kauOtpTick();
   kauGuardLockedFields();
+  kauInitOtpInputs();
   const nb = kauEl('kauLockNoteWa'); if (nb) nb.innerHTML = KAU_WA_ICON + ' Hubungi Admin';
   setInterval(kauOtpTick, 1000);
   ['kauEmail', 'kauLoginEmail'].forEach(id => kauEl(id)?.addEventListener('input', kauOtpTick));
