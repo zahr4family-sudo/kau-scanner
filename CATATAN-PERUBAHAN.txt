@@ -11,3 +11,8 @@ HAK AKSES KELAS / MAPEL (server menegakkan, UI menyesuaikan)
 - "Reset / Kembali ke Pengaturan Awal": data terkunci akun (sekolah, nama & NIP guru, mapel, Kepala Sekolah, daftar kelas/mapel sesi) TIDAK berubah.
 
 SEBELUMNYA: login Gmail (OTP perangkat baru), OTP 5 menit + hitung mundur, profil tunggal terkunci akun, batasan tamu (LJK & scan boleh; ekspor/cetak laporan tidak), tombol Hubungi Admin WhatsApp, input tanggal, perbaikan cache PWA.
+
+==== PERBAIKAN: "Registrasi gagal. D1_ERROR: table users has no column named headmaster_name" ====
+Penyebab: database D1 di Cloudflare dibuat dari skema lama dan migrasi kolom profil belum pernah dijalankan.
+Perbaikan: functions/api/_utils.js (ensureUsersColumns), register.js, profile/update.js -> bila terjadi error skema, server menambahkan kolom yang kurang secara otomatis lalu mengulang. MIGRASI-DB-MANUAL.sql tersedia sebagai cara manual.
+Nomor WhatsApp berawalan 0 otomatis dikirim sebagai 62.

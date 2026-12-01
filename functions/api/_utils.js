@@ -31,3 +31,12 @@ export async function deviceStatus(env,userId,fingerprint){
   if(other)return {state:'OTHER',hash};
   return {state:'NEW',hash};
 }
+
+// Perbaikan otomatis skema D1 lama: menambahkan kolom/tabel yang belum ada (aman dijalankan berulang).
+export async function ensureUsersColumns(env){
+  const have=new Set(((await env.DB.prepare('PRAGMA table_info(users)').all()).results||[]).map(r=>r.name));
+  const cols={nip:'TEXT',level:'TEXT',vip:'INTEGER NOT NULL DEFAULT 0',class_quota:'INTEGER',subject_quota:'INTEGER',device_quota:'INTEGER',classes_used:'INTEGER NOT NULL DEFAULT 0',subjects_used:'INTEGER NOT NULL DEFAULT 0',headmaster_name:'TEXT',headmaster_nip:'TEXT',teacher_role:'TEXT',subject:'TEXT',class_name:'TEXT'};
+  for(const [c,t] of Object.entries(cols))if(!have.has(c))await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${t}`).run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS quota_events (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK(kind IN ('class','subject')), resource TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE(user_id,kind,resource))").run();
+}
+export const isSchemaError=e=>/no column named|no such column|no such table|has no column/i.test(String((e&&e.message)||e));
